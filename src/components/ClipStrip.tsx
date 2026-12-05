@@ -1,0 +1,75 @@
+import type { ReactNode } from "react";
+import type { LoadState } from "../lib/types";
+import { strings } from "../lib/strings";
+import { ClipCard } from "./ClipCard";
+
+interface ClipStripProps {
+  state: LoadState;
+  query: string;
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+  onRetry: () => void;
+}
+
+function Message({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-text-secondary-on-panel">
+      {children}
+    </div>
+  );
+}
+
+export function ClipStrip({ state, query, selectedId, onSelect, onRetry }: ClipStripProps) {
+  if (state.status === "loading") {
+    return (
+      <Message>
+        <p role="status">{strings.loading}</p>
+      </Message>
+    );
+  }
+
+  if (state.status === "error") {
+    return (
+      <Message>
+        <div role="alert">
+          <p className="font-medium text-text-primary">{strings.errorTitle}</p>
+          <p>{state.message}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="h-7 rounded-[var(--radius-control)] bg-control-hover px-3 font-medium text-text-primary transition-colors duration-100 hover:bg-control-active active:bg-control-active"
+        >
+          {strings.retry}
+        </button>
+      </Message>
+    );
+  }
+
+  if (state.clips.length === 0) {
+    return (
+      <Message>
+        <p>{query ? strings.noResults(query) : strings.emptyHistory}</p>
+      </Message>
+    );
+  }
+
+  return (
+    <div
+      role="listbox"
+      aria-label={strings.stripLabel}
+      aria-orientation="horizontal"
+      className="flex flex-1 items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-4"
+    >
+      {state.clips.map((clip, i) => (
+        <ClipCard
+          key={clip.id}
+          clip={clip}
+          position={i + 1}
+          selected={clip.id === selectedId}
+          onSelect={() => onSelect(clip.id)}
+        />
+      ))}
+    </div>
+  );
+}
