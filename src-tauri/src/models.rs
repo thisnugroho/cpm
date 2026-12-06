@@ -1,5 +1,4 @@
 //! Data shapes shared with the frontend. Mirror in `src/lib/types.ts`.
-#![allow(dead_code)] // Used by commands and the DB layer from M1 onward.
 
 use serde::{Deserialize, Serialize};
 

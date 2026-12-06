@@ -19,10 +19,13 @@ export interface Clip {
   lastUsedAt: number;
 }
 
+/** macOS label colors, see DESIGN.md §2 and `pinboards::COLORS` in Rust. */
+export type PinboardColor = "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray";
+
 export interface Pinboard {
   id: number;
   name: string;
-  color: string;
+  color: PinboardColor;
   position: number;
   createdAt: number;
 }

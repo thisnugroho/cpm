@@ -96,3 +96,15 @@
     }
   }
 }
+
+/* Reveal after 150 ms without animating (DESIGN.md §7, MOTION 1). */
+.cpm-delayed {
+  visibility: hidden;
+  animation: cpm-reveal 0s linear 150ms forwards;
+}
+
+@keyframes cpm-reveal {
+  to {
+    visibility: visible;
+  }
+}

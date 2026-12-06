@@ -23,7 +23,10 @@ export function ClipStrip({ state, query, selectedId, onSelect, onRetry }: ClipS
   if (state.status === "loading") {
     return (
       <Message>
-        <p role="status">{strings.loading}</p>
+        {/* Hidden for the first 150 ms so fast loads never flash (DESIGN.md §7). */}
+        <p role="status" className="cpm-delayed">
+          {strings.loading}
+        </p>
       </Message>
     );
   }

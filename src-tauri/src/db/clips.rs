@@ -1,0 +1,404 @@
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::error::AppError;
+use crate::models::{Clip, ClipKind};
+
+/// A clip ready to be stored. Built by `clipboard::detect::prepare_text`.
+#[derive(Debug, Clone)]
+pub struct NewClip {
+    pub kind: ClipKind,
+    pub content: String,
+    pub hash: String,
+    pub preview: String,
+    pub char_count: u32,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct ListQuery {
+    pub query: Option<String>,
+    /// `None` lists the history; `Some(id)` lists one pinboard.
+    pub pinboard_id: Option<i64>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+const COLUMNS: &str = "id, kind, content, image_path, image_width, image_height, preview, char_count, \
+     source_app_id, source_app_name, pinboard_id, created_at, last_used_at";
+
+const DEFAULT_LIMIT: u32 = 200;
+
+fn kind_to_str(kind: ClipKind) -> &'static str {
+    match kind {
+        ClipKind::Text => "text",
+        ClipKind::Link => "link",
+        ClipKind::Image => "image",
+    }
+}
+
+fn kind_from_str(s: &str) -> ClipKind {
+    match s {
+        "link" => ClipKind::Link,
+        "image" => ClipKind::Image,
+        _ => ClipKind::Text,
+    }
+}
+
+fn from_row(r: &Row<'_>) -> rusqlite::Result<Clip> {
+    let kind: String = r.get(1)?;
+    Ok(Clip {
+        id: r.get(0)?,
+        kind: kind_from_str(&kind),
+        content: r.get(2)?,
+        image_path: r.get(3)?,
+        image_width: r.get(4)?,
+        image_height: r.get(5)?,
+        preview: r.get(6)?,
+        char_count: r.get(7)?,
+        source_app_id: r.get(8)?,
+        source_app_name: r.get(9)?,
+        pinboard_id: r.get(10)?,
+        created_at: r.get(11)?,
+        last_used_at: r.get(12)?,
+    })
+}
+
+/// Escape `%`, `_` and `\` so user input is matched literally by LIKE.
+fn like_pattern(query: &str) -> String {
+    let mut out = String::with_capacity(query.len() + 2);
+    out.push('%');
+    for c in query.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
+}
+
+/// Insert into the history, or move an identical history item to the front.
+/// Returns the clip id and whether a new row was created.
+pub fn upsert_history(
+    conn: &Connection,
+    clip: &NewClip,
+    now: i64,
+) -> Result<(i64, bool), AppError> {
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM clips WHERE hash = ?1 AND pinboard_id IS NULL",
+            params![clip.hash],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    if let Some(id) = existing {
+        conn.execute(
+            "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+            params![now, id],
+        )?;
+        return Ok((id, false));
+    }
+
+    conn.execute(
+        "INSERT INTO clips (kind, content, hash, preview, char_count, created_at, last_used_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+        params![
+            kind_to_str(clip.kind),
+            clip.content,
+            clip.hash,
+            clip.preview,
+            clip.char_count,
+            now
+        ],
+    )?;
+    Ok((conn.last_insert_rowid(), true))
+}
+
+/// Keep the newest `limit` history items. Pinboard items are never trimmed.
+pub fn trim_history(conn: &Connection, limit: u32) -> Result<usize, AppError> {
+    let removed = conn.execute(
+        "DELETE FROM clips WHERE pinboard_id IS NULL AND id NOT IN (
+           SELECT id FROM clips WHERE pinboard_id IS NULL
+           ORDER BY last_used_at DESC, id DESC LIMIT ?1
+         )",
+        params![limit],
+    )?;
+    Ok(removed)
+}
+
+pub fn list(conn: &Connection, q: &ListQuery) -> Result<Vec<Clip>, AppError> {
+    let pattern = q
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(like_pattern);
+
+    let sql = format!(
+        "SELECT {COLUMNS} FROM clips
+         WHERE pinboard_id IS ?1
+           AND (?2 IS NULL OR content LIKE ?2 ESCAPE '\\')
+         ORDER BY last_used_at DESC, id DESC
+         LIMIT ?3 OFFSET ?4"
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map(
+        params![
+            q.pinboard_id,
+            pattern,
+            q.limit.unwrap_or(DEFAULT_LIMIT),
+            q.offset.unwrap_or(0)
+        ],
+        from_row,
+    )?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub fn get(conn: &Connection, id: i64) -> Result<Clip, AppError> {
+    conn.query_row(
+        &format!("SELECT {COLUMNS} FROM clips WHERE id = ?1"),
+        params![id],
+        from_row,
+    )
+    .optional()?
+    .ok_or(AppError::NotFound(id))
+}
+
+pub fn touch(conn: &Connection, id: i64, now: i64) -> Result<(), AppError> {
+    match conn.execute(
+        "UPDATE clips SET last_used_at = ?1 WHERE id = ?2",
+        params![now, id],
+    )? {
+        0 => Err(AppError::NotFound(id)),
+        _ => Ok(()),
+    }
+}
+
+pub fn delete(conn: &Connection, id: i64) -> Result<(), AppError> {
+    match conn.execute("DELETE FROM clips WHERE id = ?1", params![id])? {
+        0 => Err(AppError::NotFound(id)),
+        _ => Ok(()),
+    }
+}
+
+/// Remove every history item. Pinboard items stay.
+pub fn clear_history(conn: &Connection) -> Result<usize, AppError> {
+    Ok(conn.execute("DELETE FROM clips WHERE pinboard_id IS NULL", [])?)
+}
+
+/// Copy a clip into a pinboard. If the pinboard already holds the same content,
+/// that item is moved to the front instead of duplicated.
+pub fn add_to_pinboard(
+    conn: &Connection,
+    clip_id: i64,
+    pinboard_id: i64,
+    now: i64,
+) -> Result<Clip, AppError> {
+    crate::db::pinboards::get(conn, pinboard_id)?;
+
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT b.id FROM clips a JOIN clips b ON b.hash = a.hash
+             WHERE a.id = ?1 AND b.pinboard_id = ?2",
+            params![clip_id, pinboard_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    let id = match existing {
+        Some(id) => {
+            touch(conn, id, now)?;
+            id
+        }
+        None => {
+            let inserted = conn.execute(
+                "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
+                                    char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at)
+                 SELECT kind, content, image_path, image_width, image_height, hash, preview,
+                        char_count, source_app_id, source_app_name, ?2, ?3, ?3
+                 FROM clips WHERE id = ?1",
+                params![clip_id, pinboard_id, now],
+            )?;
+            if inserted == 0 {
+                return Err(AppError::NotFound(clip_id));
+            }
+            conn.last_insert_rowid()
+        }
+    };
+    get(conn, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clipboard::detect::prepare_text;
+    use crate::db::{Db, pinboards};
+
+    fn new(text: &str) -> NewClip {
+        prepare_text(text, 1_000_000).unwrap()
+    }
+
+    fn history(conn: &Connection) -> Vec<Clip> {
+        list(conn, &ListQuery::default()).unwrap()
+    }
+
+    #[test]
+    fn upsert_inserts_then_moves_duplicate_to_front() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let (a, inserted_a) = upsert_history(&c, &new("satu"), 1).unwrap();
+        upsert_history(&c, &new("dua"), 2).unwrap();
+        assert!(inserted_a);
+
+        let (again, inserted_again) = upsert_history(&c, &new("satu"), 3).unwrap();
+        assert_eq!(again, a);
+        assert!(!inserted_again);
+
+        let items = history(&c);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].content.as_deref(), Some("satu"));
+        assert_eq!(items[0].last_used_at, 3);
+        assert_eq!(items[0].created_at, 1);
+    }
+
+    #[test]
+    fn trim_keeps_newest_and_spares_pinboards() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let board = pinboards::create(&c, "Kode", "blue", 0).unwrap();
+        for i in 0..5 {
+            upsert_history(&c, &new(&format!("item {i}")), i).unwrap();
+        }
+        let first = history(&c).last().unwrap().id;
+        add_to_pinboard(&c, first, board.id, 10).unwrap();
+
+        let removed = trim_history(&c, 2).unwrap();
+        assert_eq!(removed, 3);
+        let items = history(&c);
+        assert_eq!(
+            items
+                .iter()
+                .map(|c| c.content.clone().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["item 4", "item 3"]
+        );
+        let pinned = list(
+            &c,
+            &ListQuery {
+                pinboard_id: Some(board.id),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(pinned.len(), 1);
+        assert_eq!(pinned[0].content.as_deref(), Some("item 0"));
+    }
+
+    #[test]
+    fn search_is_case_insensitive_and_literal() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        upsert_history(&c, &new("Nomor Resi JNE"), 1).unwrap();
+        upsert_history(&c, &new("diskon 50%"), 2).unwrap();
+        upsert_history(&c, &new("diskon 500"), 3).unwrap();
+
+        let q = |s: &str| {
+            list(
+                &c,
+                &ListQuery {
+                    query: Some(s.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+        };
+        assert_eq!(q("resi").len(), 1);
+        assert_eq!(q("50%").len(), 1, "% must match literally");
+        assert_eq!(q("  ").len(), 3, "blank query lists everything");
+    }
+
+    #[test]
+    fn list_respects_limit_and_offset() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        for i in 0..5 {
+            upsert_history(&c, &new(&format!("x{i}")), i).unwrap();
+        }
+        let page = list(
+            &c,
+            &ListQuery {
+                limit: Some(2),
+                offset: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            page.iter()
+                .map(|c| c.content.clone().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["x3", "x2"]
+        );
+    }
+
+    #[test]
+    fn delete_and_clear_history() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let board = pinboards::create(&c, "Simpan", "green", 0).unwrap();
+        let (a, _) = upsert_history(&c, &new("a"), 1).unwrap();
+        let (b, _) = upsert_history(&c, &new("b"), 2).unwrap();
+        add_to_pinboard(&c, b, board.id, 3).unwrap();
+
+        delete(&c, a).unwrap();
+        assert!(matches!(delete(&c, a), Err(AppError::NotFound(_))));
+
+        assert_eq!(clear_history(&c).unwrap(), 1);
+        assert!(history(&c).is_empty());
+        let pinned = list(
+            &c,
+            &ListQuery {
+                pinboard_id: Some(board.id),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(pinned.len(), 1);
+    }
+
+    #[test]
+    fn add_to_pinboard_copies_once() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let board = pinboards::create(&c, "Link", "red", 0).unwrap();
+        let (id, _) = upsert_history(&c, &new("https://contoh.id"), 1).unwrap();
+
+        let copy = add_to_pinboard(&c, id, board.id, 2).unwrap();
+        assert_ne!(copy.id, id);
+        assert_eq!(copy.pinboard_id, Some(board.id));
+        assert_eq!(copy.kind, ClipKind::Link);
+
+        let again = add_to_pinboard(&c, id, board.id, 5).unwrap();
+        assert_eq!(again.id, copy.id);
+        assert_eq!(again.last_used_at, 5);
+
+        assert!(matches!(
+            add_to_pinboard(&c, 999, board.id, 6),
+            Err(AppError::NotFound(999))
+        ));
+        assert!(matches!(
+            add_to_pinboard(&c, id, 999, 6),
+            Err(AppError::PinboardNotFound(999))
+        ));
+    }
+
+    #[test]
+    fn touch_and_get() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let (id, _) = upsert_history(&c, &new("halo"), 1).unwrap();
+        touch(&c, id, 9).unwrap();
+        assert_eq!(get(&c, id).unwrap().last_used_at, 9);
+        assert!(matches!(get(&c, 42), Err(AppError::NotFound(42))));
+    }
+}

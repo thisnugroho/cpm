@@ -1,16 +1,13 @@
 import { useState } from "react";
 import { ClipStrip } from "./components/ClipStrip";
 import { TopBar } from "./components/TopBar";
-import type { LoadState } from "./lib/types";
+import { useClips } from "./hooks/useClips";
 import { strings } from "./lib/strings";
-
-// M0 shell: there is no backend data yet, so the strip starts empty.
-// M1 replaces this with useClips() backed by the get_clips command.
-const state: LoadState = { status: "ready", clips: [] };
 
 export default function App() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { state, retry } = useClips(query);
 
   return (
     <main
@@ -24,7 +21,7 @@ export default function App() {
         query={query}
         selectedId={selectedId}
         onSelect={setSelectedId}
-        onRetry={() => window.location.reload()}
+        onRetry={retry}
       />
     </main>
   );
