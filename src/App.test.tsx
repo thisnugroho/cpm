@@ -14,6 +14,8 @@ const moveToPinboard = vi.fn<(clipId: number, boardId: number) => Promise<null>>
 const deleteClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
 const setMonitoring = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
 const clearHistory = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+const setShortcut = vi.fn<(s: string) => Promise<{ shortcut: string; shortcutRegistered: boolean }>>();
+let settingsOpen: (() => void) | undefined;
 let monitoringOn = true;
 let shortcutOk = true;
 let monitoringChanged: ((on: boolean) => void) | undefined;
@@ -57,7 +59,12 @@ vi.mock("./lib/ipc", async (importOriginal) => {
       monitoringChanged = handler;
       return Promise.resolve(() => {});
     },
-    getShortcutRegistered: () => Promise.resolve(shortcutOk),
+    getSettings: () => Promise.resolve({ shortcut: "Super+Shift+KeyV", shortcutRegistered: shortcutOk }),
+    setShortcut: (shortcut: string) => setShortcut(shortcut),
+    onSettingsOpen: (handler: () => void) => {
+      settingsOpen = handler;
+      return Promise.resolve(() => {});
+    },
     clearHistory: () => clearHistory(),
     copyClip: (id: number, paste?: boolean) => copyClip(id, paste),
     hidePanel: () => hidePanel(),
@@ -311,7 +318,7 @@ describe("App menu and status", () => {
   it("clears history only after confirming", async () => {
     await renderApp();
     await userEvent.click(screen.getByRole("button", { name: "Lainnya" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Hapus semua riwayat…" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Hapus semua riwayat/ }));
 
     expect(screen.getByRole("alertdialog", { name: "Hapus semua riwayat?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Batal" })).toHaveFocus();
@@ -324,6 +331,65 @@ describe("App menu and status", () => {
   it("says so when ⌘⇧V could not be registered", async () => {
     shortcutOk = false;
     await renderApp();
-    expect(await screen.findByRole("alert")).toHaveTextContent("⌘⇧V tidak bisa dipakai");
+    expect(await screen.findByRole("alert")).toHaveTextContent("⇧⌘V tidak bisa dipakai");
+  });
+});
+
+describe("Settings", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    shortcutOk = true;
+    getClips.mockImplementation(() => Promise.resolve(clips));
+  });
+
+  async function openSettings() {
+    await renderApp();
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    return screen.getByRole("dialog", { name: "Pengaturan" });
+  }
+
+  it("opens with ⌘, and from the menu bar event, showing backup as coming soon", async () => {
+    const dialog = await openSettings();
+    expect(dialog).toHaveTextContent("Segera hadir");
+    expect(screen.getByRole("button", { name: /Shortcut buka panel: ⇧⌘V/ })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Selesai" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    act(() => settingsOpen?.());
+    expect(screen.getByRole("dialog", { name: "Pengaturan" })).toBeInTheDocument();
+  });
+
+  it("records a new shortcut and saves it", async () => {
+    setShortcut.mockResolvedValue({ shortcut: "Alt+Super+KeyC", shortcutRegistered: true });
+    await openSettings();
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    expect(screen.getByRole("button", { name: "Tekan kombinasi baru…" })).toBeInTheDocument();
+
+    await userEvent.keyboard("{Alt>}{Meta>}c{/Meta}{/Alt}");
+    expect(setShortcut).toHaveBeenCalledWith("Alt+Super+KeyC");
+    expect(await screen.findByRole("status")).toHaveTextContent("Shortcut diganti ke ⌥⌘C.");
+    expect(screen.getByRole("button", { name: /Shortcut buka panel: ⌥⌘C/ })).toBeInTheDocument();
+  });
+
+  it("refuses a shortcut without ⌘, ⌃, or ⌥ and keeps recording", async () => {
+    await openSettings();
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.keyboard("{Shift>}c{/Shift}");
+    expect(setShortcut).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Pakai minimal satu dari ⌘, ⌃, atau ⌥.");
+  });
+
+  it("shows the backend reason when the shortcut is taken, and Esc while recording only cancels", async () => {
+    setShortcut.mockRejectedValue("Kombinasi ini sudah dipakai sistem atau app lain.");
+    const dialog = await openSettings();
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.keyboard("{Meta>}{Shift>}v{/Shift}{/Meta}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("sudah dipakai");
+
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    expect(hidePanel).not.toHaveBeenCalled();
   });
 });

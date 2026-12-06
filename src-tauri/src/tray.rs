@@ -9,7 +9,11 @@ use crate::panel;
 
 const OPEN: &str = "open";
 const PAUSE: &str = "pause";
+const SETTINGS: &str = "settings";
 const QUIT: &str = "quit";
+
+/// Asks the panel to open its settings dialog.
+pub const EVENT_SETTINGS_OPEN: &str = "settings://open";
 
 pub const EVENT_MONITORING_CHANGED: &str = "monitoring://changed";
 
@@ -33,12 +37,20 @@ pub fn set_monitoring(app: &AppHandle, enabled: bool) {
 }
 
 pub fn init(app: &App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, OPEN, "Buka CPM", true, Some("CmdOrCtrl+Shift+V"))?;
+    // No accelerator text: the shortcut is user-defined, and menu bar items have no ⌘Q of their own.
+    let open = MenuItem::with_id(app, OPEN, "Buka CPM", true, None::<&str>)?;
     let pause = CheckMenuItem::with_id(app, PAUSE, "Jeda perekaman", true, false, None::<&str>)?;
-    let quit = MenuItem::with_id(app, QUIT, "Keluar CPM", true, Some("CmdOrCtrl+Q"))?;
+    let settings = MenuItem::with_id(app, SETTINGS, "Pengaturan…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Keluar CPM", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&open, &pause, &PredefinedMenuItem::separator(app)?, &quit],
+        &[
+            &open,
+            &pause,
+            &settings,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::with_id("main")
@@ -47,6 +59,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| match event.id().as_ref() {
             OPEN => panel::show(app),
+            SETTINGS => panel::show_then(app, Some(EVENT_SETTINGS_OPEN)),
             PAUSE => {
                 let enable = !app.state::<AppState>().monitor.is_enabled();
                 set_monitoring(app, enable);

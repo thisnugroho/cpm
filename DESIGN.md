@@ -159,6 +159,14 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 - Pesan singkat dan galat tinggal di kanan bilah atas, sebelum `…`. Bila ⌘⇧V gagal didaftarkan, pesannya menetap di sana:
   "⌘⇧V tidak bisa dipakai. Buka CPM dari ikon menu bar."
 
+### Pengaturan
+- Dialog (lihat Dialog) berjudul "Pengaturan", dibuka dari menu `…`, `⌘,`, atau ikon menu bar.
+- Baris "Buka panel": tombol perekam berisi shortcut saat ini dengan simbol macOS dalam urutan menu (`⌃⌥⇧⌘`, mis. `⇧⌘V`).
+  Klik untuk merekam: latar `control-active` + cincin aksen, teks "Tekan kombinasi baru…"; `Esc` membatalkan.
+  Wajib memakai ⌘, ⌃, atau ⌥. Hasil atau galat tampil satu baris di bawahnya.
+- Baris "Back up": label "Segera hadir" (latar `control-hover`, `text-meta`). Tidak ada tombol sampai fiturnya ada.
+- Tombol "Selesai" (tombol utama) menutup dialog.
+
 ### Seret ke koleksi
 - Kartu bisa diseret ke tab koleksi atau ke tombol `+`. Dari riwayat, kartu disalin ke koleksi (riwayat tetap); dari koleksi lain, kartu dipindah.
   Lepas di `+` membuka dialog koleksi baru lalu menyimpan kartu ke sana.
@@ -199,7 +207,7 @@ MOTION 1: hanya perubahan state.
 | State | Tampilan |
 |---|---|
 | Memuat | Teks "Memuat riwayat…" di tengah area kartu (muncul hanya jika lebih dari 150 ms). |
-| Kosong (riwayat) | "Belum ada riwayat. Salin sesuatu, lalu buka lagi dengan ⌘⇧V." |
+| Kosong (riwayat) | "Belum ada riwayat. Salin sesuatu, lalu buka lagi dengan {shortcut}." (shortcut saat ini, mis. `⇧⌘V`) |
 | Kosong (koleksi) | "Koleksi ini masih kosong. Tekan ⌘S pada kartu untuk menyimpannya di sini." |
 | Cari tanpa hasil | "Tidak ada yang cocok dengan “{kata}”." |
 | Galat | "Riwayat tidak bisa dimuat." + alasan singkat + tombol "Coba lagi". |

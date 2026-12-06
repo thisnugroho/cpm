@@ -46,6 +46,11 @@ pub fn toggle(app: &AppHandle) {
 }
 
 pub fn show(app: &AppHandle) {
+    show_then(app, None);
+}
+
+/// Show the panel, then emit `then` after `panel://shown`, so the panel resets before it reacts.
+pub fn show_then(app: &AppHandle, then: Option<&'static str>) {
     let handle = app.clone();
     let result = app.run_on_main_thread(move || {
         let Some(win) = window(&handle) else { return };
@@ -59,8 +64,10 @@ pub fn show(app: &AppHandle) {
             log::warn!("panel show: {e}");
             return;
         }
-        if let Err(e) = handle.emit(EVENT_PANEL_SHOWN, ()) {
-            log::warn!("emit {EVENT_PANEL_SHOWN}: {e}");
+        for event in std::iter::once(EVENT_PANEL_SHOWN).chain(then) {
+            if let Err(e) = handle.emit(event, ()) {
+                log::warn!("emit {event}: {e}");
+            }
         }
     });
     if let Err(e) = result {

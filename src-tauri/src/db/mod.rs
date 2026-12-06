@@ -2,6 +2,7 @@
 
 pub mod clips;
 pub mod pinboards;
+pub mod settings;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};

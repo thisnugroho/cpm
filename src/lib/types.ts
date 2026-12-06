@@ -30,6 +30,13 @@ export interface Pinboard {
   createdAt: number;
 }
 
+/** Mirrors `models::Settings`. */
+export interface Settings {
+  /** `global-hotkey` string, e.g. "Super+Shift+KeyV". */
+  shortcut: string;
+  shortcutRegistered: boolean;
+}
+
 export type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }

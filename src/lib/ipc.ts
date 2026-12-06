@@ -1,13 +1,14 @@
 // The only module that talks to the Rust backend. Contract: AGENTS.md §5.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Clip, Pinboard, PinboardColor } from "./types";
+import type { Clip, Pinboard, PinboardColor, Settings } from "./types";
 
 export const EVENTS = {
   clipsChanged: "clips://changed",
   pinboardsChanged: "pinboards://changed",
   panelShown: "panel://shown",
   monitoringChanged: "monitoring://changed",
+  settingsOpen: "settings://open",
 } as const;
 
 export interface GetClipsParams {
@@ -37,8 +38,10 @@ export const setMonitoring = (enabled: boolean) => invoke<null>("set_monitoring"
 
 export const getMonitoring = () => invoke<boolean>("get_monitoring");
 
-/** False when ⌘⇧V could not be registered at launch. */
-export const getShortcutRegistered = () => invoke<boolean>("get_shortcut_registered");
+export const getSettings = () => invoke<Settings>("get_settings");
+
+/** Replace the panel shortcut. Rejects (and keeps the old one) if the combination is taken or invalid. */
+export const setShortcut = (shortcut: string) => invoke<Settings>("set_shortcut", { shortcut });
 
 export const listPinboards = () => invoke<Pinboard[]>("list_pinboards");
 
@@ -72,6 +75,10 @@ export const onPanelShown = (handler: () => void): Promise<UnlistenFn> =>
 
 export const onMonitoringChanged = (handler: (enabled: boolean) => void): Promise<UnlistenFn> =>
   listen<boolean>(EVENTS.monitoringChanged, (e) => handler(e.payload));
+
+/** The menu bar asked for the settings dialog; it arrives right after `panel://shown`. */
+export const onSettingsOpen = (handler: () => void): Promise<UnlistenFn> =>
+  listen(EVENTS.settingsOpen, () => handler());
 
 export const onPinboardsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.pinboardsChanged, () => handler());

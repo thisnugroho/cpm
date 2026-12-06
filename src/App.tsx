@@ -7,6 +7,9 @@ import { Menu, type MenuItem } from "./components/Menu";
 import { TopBar, type Notice } from "./components/TopBar";
 import { useClips } from "./hooks/useClips";
 import { useMonitoring } from "./hooks/useMonitoring";
+import { useSettings } from "./hooks/useSettings";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { formatShortcut } from "./lib/shortcut";
 import { usePinboards } from "./hooks/usePinboards";
 import {
   addToPinboard,
@@ -16,10 +19,10 @@ import {
   deleteClip,
   deletePinboard,
   errorMessage,
-  getShortcutRegistered,
   hidePanel,
   moveToPinboard,
   onPanelShown,
+  onSettingsOpen,
   updatePinboard,
 } from "./lib/ipc";
 import { strings } from "./lib/strings";
@@ -31,7 +34,8 @@ type Overlay =
   | { kind: "boardForm"; board?: Pinboard; saveClipId?: number }
   | { kind: "confirmDelete"; board: Pinboard }
   | { kind: "moreMenu"; x: number; y: number }
-  | { kind: "confirmClear" };
+  | { kind: "confirmClear" }
+  | { kind: "settings" };
 
 const NOTICE_MS = 3000;
 
@@ -62,10 +66,20 @@ export default function App() {
   const fail = useCallback((err: unknown) => setNotice({ text: errorMessage(err), tone: "error" }), []);
   const showError = useCallback((text: string) => setNotice({ text, tone: "error" }), []);
   const monitoring = useMonitoring(showError);
-  const [shortcutOk, setShortcutOk] = useState(true);
+  const { settings, changeShortcut } = useSettings();
+  const shortcutLabel = formatShortcut(settings.shortcut);
 
   useEffect(() => {
-    getShortcutRegistered().then(setShortcutOk, () => setShortcutOk(true));
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void onSettingsOpen(() => setOverlay({ kind: "settings" })).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
   }, []);
 
   const activate = useCallback(
@@ -174,6 +188,7 @@ export default function App() {
       monitoring.enabled
         ? { label: strings.pauseRecording, onSelect: () => monitoring.setEnabled(false) }
         : { label: strings.resumeRecording, onSelect: () => monitoring.setEnabled(true) },
+      { label: strings.settings, shortcut: "⌘,", onSelect: () => setOverlay({ kind: "settings" }) },
       { label: strings.clearHistory, danger: true, onSelect: () => setOverlay({ kind: "confirmClear" }) },
     ];
   }
@@ -240,6 +255,11 @@ export default function App() {
         activate(selected, !e.altKey);
         return;
       }
+      if (e.metaKey && e.key === ",") {
+        e.preventDefault();
+        setOverlay({ kind: "settings" });
+        return;
+      }
       if (e.metaKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
         openCardMenu(true);
@@ -292,7 +312,9 @@ export default function App() {
         onTabChange={switchTab}
         onBoardMenu={(board, x, y) => setOverlay({ kind: "boardMenu", board, x, y })}
         onCreateBoard={() => setOverlay({ kind: "boardForm" })}
-        notice={notice ?? (shortcutOk ? null : { text: strings.shortcutFailed, tone: "error" })}
+        notice={
+          notice ?? (settings.shortcutRegistered ? null : { text: strings.shortcutFailed(shortcutLabel), tone: "error" })
+        }
         paused={!monitoring.enabled}
         onResume={() => monitoring.setEnabled(true)}
         onMoreMenu={(x, y) => setOverlay({ kind: "moreMenu", x, y })}
@@ -309,6 +331,7 @@ export default function App() {
         onMenu={(clipId, x, y) => setOverlay({ kind: "cardMenu", clipId, x, y, saveOnly: false })}
         onRetry={retry}
         inBoard={activeBoard !== null}
+        shortcutLabel={shortcutLabel}
         draggingId={draggingId}
         onDragStart={setDraggingId}
         onDragEnd={() => setDraggingId(null)}
@@ -341,6 +364,9 @@ export default function App() {
           align="end"
           onClose={() => setOverlay(null)}
         />
+      )}
+      {overlay?.kind === "settings" && (
+        <SettingsDialog settings={settings} onShortcutChange={changeShortcut} onClose={() => setOverlay(null)} />
       )}
       {overlay?.kind === "confirmClear" && (
         <ConfirmDialog

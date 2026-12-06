@@ -67,3 +67,12 @@ mod tests {
         assert!(v.get("lastUsedAt").is_some());
     }
 }
+
+/// Settings shown in the panel. Grows with P1 (history limit, theme, retention).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// `global-hotkey` string, e.g. `Super+Shift+KeyV`.
+    pub shortcut: String,
+    pub shortcut_registered: bool,
+}

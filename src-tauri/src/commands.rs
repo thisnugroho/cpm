@@ -11,7 +11,8 @@ use crate::db::clips::{self, ListQuery};
 use crate::db::pinboards::{self, PinboardUpdate};
 use crate::db::{Db, now_ms};
 use crate::error::AppError;
-use crate::models::{Clip, Pinboard};
+use crate::models::{Clip, Pinboard, Settings};
+use crate::shortcut::{self, ShortcutState};
 use crate::{panel, paste, tray};
 
 pub const EVENT_CLIPS_CHANGED: &str = "clips://changed";
@@ -28,10 +29,6 @@ fn emit(app: &AppHandle, event: &str) {
     if let Err(e) = app.emit(event, ()) {
         log::warn!("emit {event}: {e}");
     }
-}
-
-pub struct ShortcutStatus {
-    pub registered: bool,
 }
 
 #[tauri::command]
@@ -130,11 +127,22 @@ pub async fn get_monitoring(state: State<'_, AppState>) -> Result<bool, AppError
     Ok(state.monitor.is_enabled())
 }
 
-/// Whether ⌘⇧V was registered at launch. Another app that already owns it can win silently,
-/// so `true` does not guarantee the shortcut reaches CPM.
+fn settings_from(current: shortcut::Current) -> Settings {
+    Settings {
+        shortcut: current.accelerator,
+        shortcut_registered: current.registered,
+    }
+}
+
 #[tauri::command]
-pub async fn get_shortcut_registered(state: State<'_, ShortcutStatus>) -> Result<bool, AppError> {
-    Ok(state.registered)
+pub async fn get_settings(state: State<'_, ShortcutState>) -> Result<Settings, AppError> {
+    Ok(settings_from(state.current()))
+}
+
+/// Replace the panel shortcut. On failure the previous shortcut stays active.
+#[tauri::command]
+pub async fn set_shortcut(app: AppHandle, shortcut: String) -> Result<Settings, AppError> {
+    shortcut::change(&app, &shortcut).map(settings_from)
 }
 
 #[tauri::command]

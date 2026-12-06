@@ -15,6 +15,8 @@ interface ClipStripProps {
   draggingId?: number | null;
   onDragStart?: (id: number) => void;
   onDragEnd?: () => void;
+  /** Current panel shortcut, for the empty history message. */
+  shortcutLabel?: string;
   /** True on a pinboard tab, which has its own empty message. */
   inBoard?: boolean;
 }
@@ -36,6 +38,7 @@ export function ClipStrip({
   onMenu,
   onRetry,
   inBoard = false,
+  shortcutLabel = "⇧⌘V",
   draggingId = null,
   onDragStart = () => {},
   onDragEnd = () => {},
@@ -72,7 +75,7 @@ export function ClipStrip({
   if (state.clips.length === 0) {
     return (
       <Message>
-        <p>{query ? strings.noResults(query) : inBoard ? strings.emptyBoard : strings.emptyHistory}</p>
+        <p>{query ? strings.noResults(query) : inBoard ? strings.emptyBoard : strings.emptyHistory(shortcutLabel)}</p>
       </Message>
     );
   }

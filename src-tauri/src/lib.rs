@@ -5,6 +5,7 @@ mod error;
 mod models;
 mod panel;
 mod paste;
+mod shortcut;
 mod tray;
 
 #[cfg(not(target_os = "macos"))]
@@ -13,7 +14,7 @@ compile_error!("CPM v0.1 hanya mendukung macOS (PRD §16).");
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 use crate::clipboard::pasteboard::{Pasteboard, SystemPasteboard};
 use crate::clipboard::watcher::{self, Config, Monitor};
@@ -74,15 +75,7 @@ pub fn run() {
 
             panel::init(app.handle())?;
             tray::init(app)?;
-            let toggle = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyV);
-            let registered = match app.global_shortcut().register(toggle) {
-                Ok(()) => true,
-                Err(e) => {
-                    log::error!("register ⌘⇧V: {e}");
-                    false
-                }
-            };
-            app.manage(commands::ShortcutStatus { registered });
+            shortcut::init(app.handle());
             // Show once at launch so starting CPM visibly does something.
             panel::show(app.handle());
             Ok(())
@@ -95,7 +88,8 @@ pub fn run() {
             commands::clear_history,
             commands::set_monitoring,
             commands::get_monitoring,
-            commands::get_shortcut_registered,
+            commands::get_settings,
+            commands::set_shortcut,
             commands::list_pinboards,
             commands::create_pinboard,
             commands::update_pinboard,
