@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
-use crate::clipboard::detect::prepare_text;
-use crate::clipboard::pasteboard::Pasteboard;
+use crate::clipboard::pasteboard::{Content, Pasteboard};
 use crate::clipboard::watcher::{Config, Monitor};
 use crate::db::clips::{self, ListQuery};
 use crate::db::pinboards::{self, PinboardUpdate};
 use crate::db::{Db, now_ms};
 use crate::error::AppError;
-use crate::models::{Clip, Pinboard, Settings};
+use crate::images::ImageStore;
+use crate::models::{Clip, ClipKind, Pinboard, Settings};
 use crate::shortcut::{self, ShortcutState};
 use crate::{panel, paste, tray};
 
@@ -22,7 +22,17 @@ pub struct AppState {
     pub db: Arc<Db>,
     pub monitor: Arc<Monitor>,
     pub pasteboard: Arc<dyn Pasteboard>,
+    pub images: ImageStore,
     pub config: Config,
+}
+
+impl AppState {
+    /// Delete image files whose last clip is gone. A failure only leaves files behind.
+    fn clean_images(&self) {
+        if let Err(e) = self.images.remove_unreferenced(&self.db.conn()) {
+            log::warn!("image cleanup: {e}");
+        }
+    }
 }
 
 fn emit(app: &AppHandle, event: &str) {
@@ -50,8 +60,8 @@ pub async fn get_clips(
     )
 }
 
-/// Put a clip back on the clipboard and move it to the front of the history.
-/// Never pastes (PRD §16 decision 1).
+/// Put a clip back on the clipboard, move it to the front of the history, hide the panel,
+/// and paste unless `paste` is false (PRD §16 decision 1).
 #[tauri::command]
 pub async fn copy_clip(
     app: AppHandle,
@@ -60,28 +70,49 @@ pub async fn copy_clip(
     paste: Option<bool>,
 ) -> Result<(), AppError> {
     let clip = clips::get(&state.db.conn(), id)?;
-    let Some(text) = clip.content.as_deref() else {
-        return Err(AppError::Invalid(
-            "Item ini belum bisa disalin ulang.".into(),
-        ));
-    };
-    state.monitor.write_own(state.pasteboard.as_ref(), text)?;
+    let pb = state.pasteboard.as_ref();
+    match (
+        clip.kind,
+        clip.content.as_deref(),
+        clip.image_path.as_deref(),
+    ) {
+        (ClipKind::Image, _, Some(name)) => {
+            let png = state.images.read(name).map_err(|e| {
+                log::warn!("read image clip {id}: {e}");
+                AppError::Invalid("File gambar ini sudah tidak ada.".into())
+            })?;
+            state.monitor.write_own(pb, Content::Png(&png))?;
+        }
+        (_, Some(text), _) => state.monitor.write_own(pb, Content::Text(text))?,
+        _ => {
+            return Err(AppError::Invalid(
+                "Item ini tidak bisa disalin ulang.".into(),
+            ));
+        }
+    }
 
     let now = now_ms();
-    {
+    let trimmed = {
         let mut conn = state.db.conn();
         if clip.pinboard_id.is_none() {
             clips::touch(&conn, id, now)?;
-        } else if let Some(new) = prepare_text(text, state.config.max_text_bytes) {
+            0
+        } else {
             // Copying from a pinboard also puts the item at the front of the history,
             // because the watcher skips CPM's own writes.
             let tx = conn.transaction()?;
-            let (_, inserted) = clips::upsert_history(&tx, &new, now)?;
-            if inserted {
-                clips::trim_history(&tx, state.config.history_limit)?;
-            }
+            let (_, inserted) = clips::copy_to_history(&tx, id, now)?;
+            let trimmed = if inserted {
+                clips::trim_history(&tx, state.config.history_limit)?
+            } else {
+                0
+            };
             tx.commit()?;
+            trimmed
         }
+    };
+    if trimmed > 0 {
+        state.clean_images();
     }
     emit(&app, EVENT_CLIPS_CHANGED);
     // Hiding hands focus back to the previous app, which then receives ⌘V (PRD §16).
@@ -98,6 +129,13 @@ pub async fn hide_panel(app: AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Fill the screen while an image preview is open; `false` returns to the bottom strip.
+#[tauri::command]
+pub async fn set_panel_expanded(app: AppHandle, expanded: bool) -> Result<(), AppError> {
+    panel::set_expanded(&app, expanded);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn delete_clip(
     app: AppHandle,
@@ -105,6 +143,7 @@ pub async fn delete_clip(
     id: i64,
 ) -> Result<(), AppError> {
     clips::delete(&state.db.conn(), id)?;
+    state.clean_images();
     emit(&app, EVENT_CLIPS_CHANGED);
     Ok(())
 }
@@ -112,6 +151,7 @@ pub async fn delete_clip(
 #[tauri::command]
 pub async fn clear_history(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
     clips::clear_history(&state.db.conn())?;
+    state.clean_images();
     emit(&app, EVENT_CLIPS_CHANGED);
     Ok(())
 }
@@ -191,6 +231,7 @@ pub async fn delete_pinboard(
     id: i64,
 ) -> Result<(), AppError> {
     pinboards::delete(&state.db.conn(), id)?;
+    state.clean_images();
     emit(&app, EVENT_PINBOARDS_CHANGED);
     emit(&app, EVENT_CLIPS_CHANGED);
     Ok(())

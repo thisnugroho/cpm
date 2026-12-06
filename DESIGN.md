@@ -144,6 +144,8 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
   Kanan: keycap `⌘n` (putih, garis putih 70%) untuk kartu 1 sampai 9.
 - **Isi:** teks maksimal 7 baris lalu dipotong; link menampilkan domain (15/20, 600) lalu URL lengkap (`text-secondary`, maksimal 4 baris);
   gambar menampilkan thumbnail `object-fit: cover` dengan rasio tetap.
+- **Pratinjau gambar**: dari menu kartu ("Pratinjau") atau Spasi, seperti Quick Look. Panel membesar memenuhi layar (margin tetap 16 px),
+  gambar utuh `object-fit: contain` di atas `panel-fill`, judul berisi dimensi, tombol Tutup (Esc) dan Tempel (⏎). Tanpa animasi.
 - **Footer (28 px):** jumlah karakter / domain / dimensi (`text-meta`, `text-secondary`) di tengah.
 - **Terpilih:** cincin fokus aksen (lihat §2). Hover: `card-border` sedikit lebih gelap, tanpa bayangan atau perubahan ukuran.
 

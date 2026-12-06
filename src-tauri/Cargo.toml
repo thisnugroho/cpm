@@ -26,6 +26,7 @@ log = "0.4.35"
 tauri-plugin-log = "2.9.2"
 tauri-plugin-global-shortcut = "2.3.2"
 tauri-plugin-single-instance = "2.4.5"
+image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -35,7 +36,12 @@ opt-level = "s"
 panic = "abort"
 strip = true
 
+# Proc-macro dylibs are loaded by rustc at build time. Stripping them makes dyld on macOS 27
+# reject them ("mis-aligned LINKEDIT string pool"), so only the shipped binary is stripped.
+[profile.release.build-override]
+strip = false
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace", "libc", "std"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSArray"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSArray", "NSData"] }

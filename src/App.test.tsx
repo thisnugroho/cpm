@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -14,6 +14,7 @@ const moveToPinboard = vi.fn<(clipId: number, boardId: number) => Promise<null>>
 const deleteClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
 const setMonitoring = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
 const clearHistory = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+const setPanelExpanded = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
 const setShortcut = vi.fn<(s: string) => Promise<{ shortcut: string; shortcutRegistered: boolean }>>();
 let settingsOpen: (() => void) | undefined;
 let monitoringOn = true;
@@ -68,6 +69,7 @@ vi.mock("./lib/ipc", async (importOriginal) => {
     clearHistory: () => clearHistory(),
     copyClip: (id: number, paste?: boolean) => copyClip(id, paste),
     hidePanel: () => hidePanel(),
+    setPanelExpanded: (on: boolean) => setPanelExpanded(on),
     onClipsChanged: () => Promise.resolve(() => {}),
     onPanelShown: (handler: () => void) => {
       panelShown = handler;
@@ -237,6 +239,48 @@ describe("App collections", () => {
     await userEvent.keyboard("{Tab}");
     await userEvent.keyboard("{Meta>}k{/Meta}");
     expect(screen.getByRole("menuitem", { name: "Hapus koleksi…" })).toBeInTheDocument();
+  });
+
+  it("previews an image from the card menu, grows the panel, and pastes from the preview", async () => {
+    const image: Clip = {
+      ...clip(4, ""),
+      kind: "image",
+      content: null,
+      charCount: null,
+      imagePath: `${"c".repeat(64)}.png`,
+      imageWidth: 1400,
+      imageHeight: 900,
+    };
+    getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : [image, ...clips]));
+    render(<App />);
+    const card = await screen.findByRole("option", { name: /Gambar/ });
+    fireEvent.contextMenu(card);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Pratinjau/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Gambar 1400 × 900" });
+    expect(within(dialog).getByRole("img", { name: "Gambar 1400 × 900 piksel" })).toHaveAttribute(
+      "src",
+      `cpm-image://localhost/${"c".repeat(64)}.png`,
+    );
+    expect(setPanelExpanded).toHaveBeenLastCalledWith(true);
+
+    // Esc closes only the preview; the panel stays open.
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(setPanelExpanded).toHaveBeenLastCalledWith(false);
+    expect(hidePanel).not.toHaveBeenCalled();
+
+    // Space reopens it for the selected image card; Enter pastes it.
+    await userEvent.keyboard(" ");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Enter" });
+    expect(copyClip).toHaveBeenCalledWith(4, true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("does not offer a preview for text cards", async () => {
+    await renderApp();
+    fireEvent.contextMenu(screen.getAllByRole("option")[0]);
+    expect(screen.queryByRole("menuitem", { name: /Pratinjau/ })).not.toBeInTheDocument();
   });
 
   it("deletes the selected card with ⌘⌫", async () => {

@@ -20,11 +20,29 @@ export interface GetClipsParams {
 
 export const getClips = (params: GetClipsParams = {}) => invoke<Clip[]>("get_clips", { ...params });
 
+/** URL of an image clip's full image, served by the `cpm-image` scheme (see `thumbnailUrl`). */
+export function imageUrl(clip: Clip): string | null {
+  if (clip.kind !== "image" || !clip.imagePath) return null;
+  return `cpm-image://localhost/${clip.imagePath}`;
+}
+
+/**
+ * URL of an image clip's card thumbnail, served by the `cpm-image` scheme in src-tauri/src/lib.rs.
+ * `imagePath` is "<hash>.png"; the thumbnail sits next to it as "<hash>.thumb.png".
+ */
+export function thumbnailUrl(clip: Clip): string | null {
+  if (clip.kind !== "image" || !clip.imagePath) return null;
+  return `cpm-image://localhost/${clip.imagePath.replace(/\.png$/, ".thumb.png")}`;
+}
+
 /**
  * Put the clip on the clipboard, hide the panel, and (with `paste`) send ⌘V to the app that
  * was in front. Pasting needs the macOS Accessibility permission; without it the clip is only copied.
  */
 export const copyClip = (id: number, paste = true) => invoke<null>("copy_clip", { id, paste });
+
+/** Fill the screen for an image preview; `false` returns the panel to the bottom strip. */
+export const setPanelExpanded = (expanded: boolean) => invoke<null>("set_panel_expanded", { expanded });
 
 /** Hide the panel and hand focus back to the app that was in front. */
 export const hidePanel = () => invoke<null>("hide_panel");

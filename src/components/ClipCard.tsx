@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { thumbnailUrl } from "../lib/ipc";
 import type { Clip, ClipKind } from "../lib/types";
 import { strings } from "../lib/strings";
 import { relativeTime } from "../lib/time";
@@ -52,7 +53,29 @@ function footerText(clip: Clip): string {
   return clip.charCount != null ? strings.charCount(clip.charCount) : "";
 }
 
+function ImageBody({ clip, src }: { clip: Clip; src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <p className="flex-1 px-3 pt-3 text-text-secondary">{strings.imageMissing}</p>;
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-hidden">
+      <img
+        src={src}
+        alt={strings.imageAlt(clip.imageWidth ?? 0, clip.imageHeight ?? 0)}
+        draggable={false}
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="h-full w-full object-cover"
+      />
+    </div>
+  );
+}
+
 function Body({ clip }: { clip: Clip }) {
+  const src = thumbnailUrl(clip);
+  if (src) return <ImageBody clip={clip} src={src} />;
+
   const text = clip.preview ?? clip.content ?? "";
   const host = clip.kind === "link" && clip.content ? hostname(clip.content) : null;
 

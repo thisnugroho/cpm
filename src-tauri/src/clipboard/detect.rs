@@ -17,10 +17,11 @@ pub fn prepare_text(text: &str, max_bytes: usize) -> Option<NewClip> {
     let kind = detect_kind(text);
     Some(NewClip {
         kind,
-        content: text.to_owned(),
+        content: Some(text.to_owned()),
         hash: hash(text),
-        preview: text.chars().take(PREVIEW_CHARS).collect(),
-        char_count: u32::try_from(text.chars().count()).unwrap_or(u32::MAX),
+        preview: Some(text.chars().take(PREVIEW_CHARS).collect()),
+        char_count: Some(u32::try_from(text.chars().count()).unwrap_or(u32::MAX)),
+        image: None,
     })
 }
 
@@ -36,8 +37,9 @@ pub fn detect_kind(text: &str) -> ClipKind {
     }
 }
 
-fn hash(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
+/// SHA-256 hex digest, used to deduplicate clips.
+pub fn hash(bytes: impl AsRef<[u8]>) -> String {
+    Sha256::digest(bytes.as_ref())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -78,8 +80,8 @@ mod tests {
     fn preview_count_and_hash() {
         let long = "é".repeat(500);
         let c = prepare_text(&long, 10_000).unwrap();
-        assert_eq!(c.preview.chars().count(), 400);
-        assert_eq!(c.char_count, 500);
+        assert_eq!(c.preview.unwrap().chars().count(), 400);
+        assert_eq!(c.char_count, Some(500));
         assert_eq!(c.hash.len(), 64);
         assert_eq!(c.hash, prepare_text(&long, 10_000).unwrap().hash);
         assert_ne!(c.hash, prepare_text("lain", 100).unwrap().hash);

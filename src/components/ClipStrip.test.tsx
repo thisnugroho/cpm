@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ClipStrip } from "./ClipStrip";
@@ -63,7 +63,7 @@ describe("ClipStrip", () => {
     const clips = [
       clip({ id: 1 }),
       clip({ id: 2, kind: "link", content: "https://contoh.id/a", charCount: 19 }),
-      clip({ id: 3, kind: "image", content: null, imageWidth: 1400, imageHeight: 1200 }),
+      clip({ id: 3, kind: "image", content: null, imagePath: `${"a".repeat(64)}.png`, imageWidth: 1400, imageHeight: 1200 }),
     ];
     render(<ClipStrip state={{ status: "ready", clips }} query="" selectedId={1} onSelect={onSelect} onActivate={noop} onMenu={noop} onRetry={noop} />);
 
@@ -75,6 +75,10 @@ describe("ClipStrip", () => {
     expect(options[1]).toHaveTextContent("contoh.id");
     expect(options[2]).toHaveTextContent("1400 × 1200");
     expect(options[2]).toHaveTextContent("⌘3");
+    expect(screen.getByRole("img", { name: "Gambar 1400 × 1200 piksel" })).toHaveAttribute(
+      "src",
+      `cpm-image://localhost/${"a".repeat(64)}.thumb.png`,
+    );
 
     await userEvent.click(options[1]);
     expect(onSelect).toHaveBeenCalledWith(2);
@@ -113,5 +117,14 @@ describe("ClipStrip", () => {
       />,
     );
     expect(screen.getAllByRole("option")).toHaveLength(100);
+  });
+});
+
+describe("image card", () => {
+  it("says so when the thumbnail cannot be loaded", () => {
+    const image = clip({ id: 9, kind: "image", content: null, imagePath: `${"b".repeat(64)}.png`, imageWidth: 10, imageHeight: 10 });
+    render(<ClipStrip state={{ status: "ready", clips: [image] }} query="" selectedId={9} onSelect={noop} onActivate={noop} onMenu={noop} onRetry={noop} />);
+    fireEvent.error(screen.getByRole("img"));
+    expect(screen.getByText("Gambar tidak bisa ditampilkan.")).toBeInTheDocument();
   });
 });

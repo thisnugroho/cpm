@@ -3,14 +3,24 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::error::AppError;
 use crate::models::{Clip, ClipKind};
 
-/// A clip ready to be stored. Built by `clipboard::detect::prepare_text`.
+/// A clip ready to be stored. Built by `clipboard::detect::prepare_text` or
+/// `clipboard::image::store`.
 #[derive(Debug, Clone)]
 pub struct NewClip {
     pub kind: ClipKind,
-    pub content: String,
+    pub content: Option<String>,
     pub hash: String,
-    pub preview: String,
-    pub char_count: u32,
+    pub preview: Option<String>,
+    pub char_count: Option<u32>,
+    pub image: Option<ImageMeta>,
+}
+
+/// An image clip's file (see `images::ImageStore`) and pixel size.
+#[derive(Debug, Clone)]
+pub struct ImageMeta {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -99,18 +109,52 @@ pub fn upsert_history(
         return Ok((id, false));
     }
 
+    let image = clip.image.as_ref();
     conn.execute(
-        "INSERT INTO clips (kind, content, hash, preview, char_count, created_at, last_used_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+        "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
+                            char_count, created_at, last_used_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
         params![
             kind_to_str(clip.kind),
             clip.content,
+            image.map(|i| &i.path),
+            image.map(|i| i.width),
+            image.map(|i| i.height),
             clip.hash,
             clip.preview,
             clip.char_count,
             now
         ],
     )?;
+    Ok((conn.last_insert_rowid(), true))
+}
+
+/// Put a pinboard item at the front of the history: an identical history item moves to the
+/// front, otherwise the row is copied. Returns the history id and whether a row was created.
+pub fn copy_to_history(conn: &Connection, clip_id: i64, now: i64) -> Result<(i64, bool), AppError> {
+    let existing: Option<i64> = conn
+        .query_row(
+            "SELECT b.id FROM clips a JOIN clips b ON b.hash = a.hash
+             WHERE a.id = ?1 AND b.pinboard_id IS NULL",
+            params![clip_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = existing {
+        touch(conn, id, now)?;
+        return Ok((id, false));
+    }
+    let inserted = conn.execute(
+        "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
+                            char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at)
+         SELECT kind, content, image_path, image_width, image_height, hash, preview,
+                char_count, source_app_id, source_app_name, NULL, ?2, ?2
+         FROM clips WHERE id = ?1",
+        params![clip_id, now],
+    )?;
+    if inserted == 0 {
+        return Err(AppError::NotFound(clip_id));
+    }
     Ok((conn.last_insert_rowid(), true))
 }
 
@@ -472,5 +516,33 @@ mod tests {
 
         assert_eq!(move_to_pinboard(&c, in_a.id, a.id, 3).unwrap().id, in_a.id);
         assert!(get(&c, in_a.id).is_ok());
+    }
+
+    #[test]
+    fn copy_to_history_copies_or_moves_to_front() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let board = pinboards::create(&c, "Gambar", "blue", 0).unwrap();
+        let (a, _) = upsert_history(&c, &new("satu"), 1).unwrap();
+        let pinned = add_to_pinboard(&c, a, board.id, 2).unwrap();
+        upsert_history(&c, &new("dua"), 3).unwrap();
+
+        // Still in history: that item moves to the front, nothing is copied.
+        assert_eq!(copy_to_history(&c, pinned.id, 4).unwrap(), (a, false));
+        assert_eq!(history(&c)[0].id, a);
+
+        // Gone from history: the pinboard row is copied back.
+        delete(&c, a).unwrap();
+        let (b, inserted) = copy_to_history(&c, pinned.id, 5).unwrap();
+        assert!(inserted);
+        let front = &history(&c)[0];
+        assert_eq!(
+            (front.id, front.content.as_deref(), front.pinboard_id),
+            (b, Some("satu"), None)
+        );
+        assert!(matches!(
+            copy_to_history(&c, 999, 6),
+            Err(AppError::NotFound(999))
+        ));
     }
 }

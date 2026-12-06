@@ -13,6 +13,8 @@ export const strings = {
   retry: "Coba lagi",
   kind: { text: "Teks", link: "Link", image: "Gambar" },
   charCount: (n: number) => `${n.toLocaleString("id-ID")} karakter`,
+  imageAlt: (width: number, height: number) => `Gambar ${width} × ${height} piksel`,
+  imageMissing: "Gambar tidak bisa ditampilkan.",
   justNow: "baru saja",
 
   emptyBoard: "Koleksi ini masih kosong. Tekan ⌘S pada kartu untuk menyimpannya di sini.",
@@ -39,6 +41,9 @@ export const strings = {
   delete: "Hapus",
   paste: "Tempel",
   copyOnly: "Salin saja",
+  preview: "Pratinjau",
+  previewTitle: (width: number, height: number) => `Gambar ${width} × ${height}`,
+  close: "Tutup",
   saveTo: (name: string) => `Simpan ke ${name}`,
   saveToNew: "Simpan ke koleksi baru…",
   savedTo: (name: string) => `Disimpan ke ${name}.`,

@@ -57,7 +57,7 @@ pub fn show_then(app: &AppHandle, then: Option<&'static str>) {
         if let Ok(mut prev) = handle.state::<PanelState>().previous_app.lock() {
             *prev = native::frontmost_app();
         }
-        if let Err(e) = place_on_cursor_screen(&handle, &win) {
+        if let Err(e) = place_on_cursor_screen(&handle, &win, false) {
             log::warn!("panel position: {e}");
         }
         if let Err(e) = win.show().and_then(|()| win.set_focus()) {
@@ -101,8 +101,28 @@ pub fn hide(app: &AppHandle, restore_focus: bool) {
     }
 }
 
+/// Grow the panel to fill the screen (image preview) or return it to the bottom strip.
+/// Showing the panel always starts collapsed.
+pub fn set_expanded(app: &AppHandle, expanded: bool) {
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        let Some(win) = window(&handle) else { return };
+        if let Err(e) = place_on_cursor_screen(&handle, &win, expanded) {
+            log::warn!("panel resize: {e}");
+        }
+    });
+    if let Err(e) = result {
+        log::warn!("panel resize dispatch: {e}");
+    }
+}
+
 /// Full width of the screen under the cursor minus margins, resting just above the Dock.
-fn place_on_cursor_screen(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {
+/// `expanded` also takes the full height.
+fn place_on_cursor_screen(
+    app: &AppHandle,
+    win: &WebviewWindow,
+    expanded: bool,
+) -> tauri::Result<()> {
     let cursor = app.cursor_position()?;
     let monitor = match app.monitor_from_point(cursor.x, cursor.y)? {
         Some(m) => m,
@@ -114,7 +134,11 @@ fn place_on_cursor_screen(app: &AppHandle, win: &WebviewWindow) -> tauri::Result
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
     let margin = (MARGIN * scale).round() as i32;
-    let height = (HEIGHT * scale).round() as u32;
+    let height = if expanded {
+        area.size.height.saturating_sub(2 * margin as u32)
+    } else {
+        (HEIGHT * scale).round() as u32
+    };
     let width = area.size.width.saturating_sub(2 * margin as u32);
 
     win.set_size(PhysicalSize::new(width, height))?;

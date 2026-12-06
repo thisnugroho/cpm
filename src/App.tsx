@@ -3,6 +3,7 @@ import { BoardForm, ConfirmDeleteBoard } from "./components/BoardDialogs";
 import { ConfirmDialog } from "./components/Dialog";
 import { cardDomId } from "./components/ClipCard";
 import { ClipStrip } from "./components/ClipStrip";
+import { ImagePreview } from "./components/ImagePreview";
 import { Menu, type MenuItem } from "./components/Menu";
 import { TopBar, type Notice } from "./components/TopBar";
 import { useClips } from "./hooks/useClips";
@@ -35,7 +36,8 @@ type Overlay =
   | { kind: "confirmDelete"; board: Pinboard }
   | { kind: "moreMenu"; x: number; y: number }
   | { kind: "confirmClear" }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  | { kind: "preview"; clip: Clip };
 
 const NOTICE_MS = 3000;
 
@@ -166,6 +168,10 @@ export default function App() {
     if (!saveOnly) {
       items.push({ label: strings.paste, shortcut: "⏎", onSelect: () => activate(clipId) });
       items.push({ label: strings.copyOnly, shortcut: "⌥⏎", onSelect: () => activate(clipId, false) });
+      const clip = clips.find((c) => c.id === clipId);
+      if (clip?.kind === "image") {
+        items.push({ label: strings.preview, shortcut: "Spasi", onSelect: () => setOverlay({ kind: "preview", clip }) });
+      }
     }
     for (const board of boards) {
       if (board.id !== activeBoard) items.push({ label: strings.saveTo(board.name), onSelect: () => saveTo(clipId, board) });
@@ -254,6 +260,15 @@ export default function App() {
         // ⌥⏎ copies without pasting.
         activate(selected, !e.altKey);
         return;
+      }
+      // Space opens an image like Quick Look does. On other cards it starts a search as usual.
+      if (e.key === " " && !inSearch && selected != null) {
+        const clip = clips[index];
+        if (clip?.kind === "image") {
+          e.preventDefault();
+          setOverlay({ kind: "preview", clip });
+          return;
+        }
       }
       if (e.metaKey && e.key === ",") {
         e.preventDefault();
@@ -362,6 +377,16 @@ export default function App() {
           x={overlay.x}
           y={overlay.y}
           align="end"
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "preview" && (
+        <ImagePreview
+          clip={overlay.clip}
+          onActivate={(paste) => {
+            setOverlay(null);
+            activate(overlay.clip.id, paste);
+          }}
           onClose={() => setOverlay(null)}
         />
       )}
