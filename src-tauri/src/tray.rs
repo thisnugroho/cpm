@@ -53,7 +53,10 @@ pub fn init(app: &App) -> tauri::Result<()> {
         ],
     )?;
 
-    let mut builder = TrayIconBuilder::with_id("main")
+    let builder = TrayIconBuilder::with_id("main")
+        // Black glyph on transparent; as a template image macOS tints it for light and dark menu bars.
+        .icon(tauri::include_image!("icons/tray-template.png"))
+        .icon_as_template(true)
         .tooltip("CPM")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -67,9 +70,6 @@ pub fn init(app: &App) -> tauri::Result<()> {
             QUIT => app.exit(0),
             _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
     builder.build(app)?;
     app.manage(TrayState { pause });
     Ok(())
