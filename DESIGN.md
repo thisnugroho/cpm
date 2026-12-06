@@ -63,8 +63,26 @@ jadi warna bukan satu-satunya penanda. Warna tidak dibuat lebih terang di mode g
 
 ### Warna koleksi (pinboard)
 
-Pengguna memilih dari 7 warna label macOS (merah, oranye, kuning, hijau, biru, ungu, abu-abu), dipakai hanya sebagai titik di tab koleksi.
+Pengguna memilih dari 7 warna label macOS, dipakai hanya sebagai titik 8 px di tab koleksi dan di pilihan warna.
 Alasan: pengguna Mac sudah mengenal warna ini dari tag Finder; ini data milik pengguna, bukan palet UI.
+
+| Warna | Light | Dark |
+|---|---|---|
+| Merah | `#FF3B30` | `#FF453A` |
+| Oranye | `#FF9500` | `#FF9F0A` |
+| Kuning | `#FFCC00` | `#FFD60A` |
+| Hijau | `#28CD41` | `#32D74B` |
+| Biru | `#007AFF` | `#0A84FF` |
+| Ungu | `#AF52DE` | `#BF5AF2` |
+| Abu-abu | `#8E8E93` | `#98989D` |
+
+Titik selalu berdampingan dengan nama koleksi, jadi warna bukan penanda satu-satunya. Kuning di panel terang kontrasnya rendah;
+itu diterima karena nama tetap terbaca. Di pilihan warna, tiap titik punya label aksesibel dan cincin aksen saat terpilih.
+
+### Bahaya
+
+- `danger`: `#C4241B` di kedua tema, hanya untuk latar tombol hapus di dialog konfirmasi, teks putih (5.81, AA).
+- Item menu "Hapus" memakai `danger-text`: `#C4241B` (light, 5.81 di `card-bg`) / `#FF7A70` (dark, 5.49 di `card-bg`).
 
 ### Kontras (diperiksa dengan contrast checker antislop)
 
@@ -105,8 +123,8 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 
 - **Skala spasi (px):** 4, 8, 12, 16, 24. Celah antarkartu 12; padding panel 16; padding dalam kartu 12.
 - **Radius:** panel 16, kartu 10, tab & tombol ikon 6, keycap 4. Tidak ada yang berbentuk pil. Radius mengecil dari wadah ke isi.
-- **Bayangan:** hanya panel (bayangan jendela macOS). Kartu datar dengan garis tipis, karena kartu berada di bidang yang sama.
-- **Kaca/blur:** hanya panel (1 elemen). Kartu, tab, dan menu solid.
+- **Bayangan:** panel (bayangan jendela macOS), lalu menu dan dialog yang melayang di atas kartu (lihat §5). Kartu datar dengan garis tipis, karena kartu berada di bidang yang sama.
+- **Kaca/blur:** hanya panel (1 elemen). Kartu, tab, menu, dan dialog solid.
 
 ## 5. Komponen
 
@@ -128,6 +146,34 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
   gambar menampilkan thumbnail `object-fit: cover` dengan rasio tetap.
 - **Footer (28 px):** jumlah karakter / domain / dimensi (`text-meta`, `text-secondary`) di tengah.
 - **Terpilih:** cincin fokus aksen (lihat §2). Hover: `card-border` sedikit lebih gelap, tanpa bayangan atau perubahan ukuran.
+
+### Tab koleksi
+- Setelah tab "Clipboard": satu tab per koleksi berisi titik warna + nama (maks 16 karakter terlihat, sisanya elipsis), lalu tombol `+`.
+- Klik kanan tab koleksi membuka menu: "Ganti nama dan warna…", "Hapus koleksi…".
+- Bilah tab bisa digeser horizontal bila koleksi banyak; kolom cari tidak ikut bergeser.
+
+### Seret ke koleksi
+- Kartu bisa diseret ke tab koleksi atau ke tombol `+`. Dari riwayat, kartu disalin ke koleksi (riwayat tetap); dari koleksi lain, kartu dipindah.
+  Lepas di `+` membuka dialog koleksi baru lalu menyimpan kartu ke sana.
+- Kartu asal memudar ke opasitas 50% selama diseret; bayangan seret memakai gambar bawaan sistem.
+- Tab yang bisa menerima: saat kartu melayang di atasnya, latar `control-active` + cincin aksen 2 px (bahasa visual yang sama dengan fokus).
+  Tab koleksi asal dan tab "Clipboard" tidak menerima.
+- Setelah lepas: pesan singkat "Disimpan ke …" atau "Dipindah ke …" di kanan bilah atas. Pintasan keyboard yang setara tetap `⌘S`.
+
+### Menu konteks
+- Latar `card-bg`, garis `card-border`, radius 8, padding 4, bayangan kecil `0 8px 24px rgba(0,0,0,0.18)`.
+  Alasan bayangan: menu melayang di atas kartu dan harus terbaca sebagai lapisan di atasnya.
+- Item 28 px, `text-body`, hover/pilihan keyboard `control-active`. Pintasan ditulis di kanan dengan `text-secondary`.
+- Klik kanan kartu atau `⌘K`: "Tempel" (`⏎`), "Salin saja" (`⌥⏎`), "Simpan ke {koleksi}" untuk tiap koleksi, "Hapus", lalu di tab koleksi juga
+  "Ganti nama dan warna…" dan "Hapus koleksi…". `⌘S` membuka bagian simpan saja.
+
+### Dialog
+- Kartu 320 px di tengah panel, gaya sama dengan menu, radius 10, padding 16. Panel di belakangnya diredupkan `rgba(0,0,0,0.25)`.
+- Buat/ubah koleksi: kolom nama (maks 40 karakter), 7 pilihan warna, tombol "Batal" dan "Simpan".
+- Tombol utama memakai warna netral terbalik (latar `text-primary`, teks `card-bg`), bukan aksen: aksen tetap khusus fokus dan tab aktif.
+- Konfirmasi hapus: judul + satu kalimat akibat, tombol "Batal" dan tombol `danger` "Hapus".
+- `Esc` menutup dialog atau menu tanpa menutup panel. Di form, `Enter` menyimpan. Di konfirmasi hapus, fokus awal ada di "Batal"
+  agar `Enter` tidak langsung menghapus.
 
 ### Ikon
 - Ikon garis 16 px buatan sendiri (SVG inline, stroke 1.5 px) untuk: cari, tambah, lainnya (`…`). Hanya ikon yang punya fungsi.

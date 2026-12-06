@@ -15,8 +15,19 @@ interface ClipCardProps {
   position: number;
   selected: boolean;
   onSelect: () => void;
-  onActivate: () => void;
+  /** `paste` is false when ⌥ is held: copy without pasting. */
+  onActivate: (paste: boolean) => void;
+  onMenu: (x: number, y: number) => void;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
 }
+
+/** Drag payload type: only CPM's own drop targets accept it, so dropping in another app does nothing. */
+export const CLIP_DRAG_TYPE = "application/x-cpm-clip";
+
+/** DOM id of a card, used to anchor keyboard-opened menus. */
+export const cardDomId = (id: number) => `clip-${id}`;
 
 function hostname(url: string): string | null {
   try {
@@ -55,7 +66,17 @@ function Body({ clip }: { clip: Clip }) {
   );
 }
 
-export function ClipCard({ clip, position, selected, onSelect, onActivate }: ClipCardProps) {
+export function ClipCard({
+  clip,
+  position,
+  selected,
+  onSelect,
+  onActivate,
+  onMenu,
+  dragging,
+  onDragStart,
+  onDragEnd,
+}: ClipCardProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,13 +86,28 @@ export function ClipCard({ clip, position, selected, onSelect, onActivate }: Cli
   return (
     <div
       ref={ref}
+      id={cardDomId(clip.id)}
       role="option"
       aria-selected={selected}
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
-      onDoubleClick={onActivate}
+      onDoubleClick={(e) => onActivate(!e.altKey)}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(CLIP_DRAG_TYPE, String(clip.id));
+        e.dataTransfer.effectAllowed = "copyMove";
+        onSelect();
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onSelect();
+        onMenu(e.clientX, e.clientY);
+      }}
       className={[
-        "flex h-[224px] w-[236px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border bg-card-bg transition-[border-color,box-shadow] duration-100",
+        "flex h-[224px] w-[236px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border bg-card-bg transition-[border-color,box-shadow,opacity] duration-100",
+        dragging ? "opacity-50" : "",
         selected
           ? "border-transparent shadow-[0_0_0_2px_var(--color-card-bg),0_0_0_5px_var(--accent)]"
           : "border-card-border hover:border-card-border-hover",

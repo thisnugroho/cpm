@@ -21,7 +21,7 @@ describe("ipc", () => {
 
     expect(invoke.mock.calls).toEqual([
       ["get_clips", { query: "x", pinboardId: 2 }],
-      ["copy_clip", { id: 5 }],
+      ["copy_clip", { id: 5, paste: true }],
       ["add_to_pinboard", { clipId: 5, pinboardId: 2 }],
       ["update_pinboard", { id: 2, color: "green" }],
       ["clear_history"],

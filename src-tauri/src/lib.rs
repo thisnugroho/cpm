@@ -4,6 +4,7 @@ mod db;
 mod error;
 mod models;
 mod panel;
+mod paste;
 mod tray;
 
 #[cfg(not(target_os = "macos"))]
@@ -90,6 +91,7 @@ pub fn run() {
             commands::update_pinboard,
             commands::delete_pinboard,
             commands::add_to_pinboard,
+            commands::move_to_pinboard,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CPM");

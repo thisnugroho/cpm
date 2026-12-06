@@ -228,6 +228,22 @@ pub fn add_to_pinboard(
     get(conn, id)
 }
 
+/// Put a clip into a pinboard. A clip from another pinboard leaves its old one; a history clip
+/// stays in history, like `add_to_pinboard`. Run inside a transaction.
+pub fn move_to_pinboard(
+    conn: &Connection,
+    clip_id: i64,
+    pinboard_id: i64,
+    now: i64,
+) -> Result<Clip, AppError> {
+    let source = get(conn, clip_id)?;
+    let target = add_to_pinboard(conn, clip_id, pinboard_id, now)?;
+    if source.pinboard_id.is_some() && source.pinboard_id != Some(pinboard_id) {
+        delete(conn, clip_id)?;
+    }
+    Ok(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +416,61 @@ mod tests {
         touch(&c, id, 9).unwrap();
         assert_eq!(get(&c, id).unwrap().last_used_at, 9);
         assert!(matches!(get(&c, 42), Err(AppError::NotFound(42))));
+    }
+
+    #[test]
+    fn move_between_pinboards_leaves_the_old_one() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let a = pinboards::create(&c, "A", "red", 1).unwrap();
+        let b = pinboards::create(&c, "B", "blue", 1).unwrap();
+        let (hist, _) = upsert_history(&c, &new("halo"), 1).unwrap();
+        let in_a = add_to_pinboard(&c, hist, a.id, 2).unwrap();
+
+        let in_b = move_to_pinboard(&c, in_a.id, b.id, 3).unwrap();
+        assert_eq!(in_b.pinboard_id, Some(b.id));
+        assert!(matches!(get(&c, in_a.id), Err(AppError::NotFound(_))));
+        // History is untouched.
+        assert_eq!(history(&c).len(), 1);
+    }
+
+    #[test]
+    fn move_from_history_keeps_the_history_item() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let a = pinboards::create(&c, "A", "red", 1).unwrap();
+        let (hist, _) = upsert_history(&c, &new("halo"), 1).unwrap();
+
+        let copy = move_to_pinboard(&c, hist, a.id, 2).unwrap();
+        assert_eq!(copy.pinboard_id, Some(a.id));
+        assert!(get(&c, hist).is_ok());
+    }
+
+    #[test]
+    fn move_into_a_pinboard_that_has_it_merges() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let a = pinboards::create(&c, "A", "red", 1).unwrap();
+        let b = pinboards::create(&c, "B", "blue", 1).unwrap();
+        let (hist, _) = upsert_history(&c, &new("halo"), 1).unwrap();
+        let in_a = add_to_pinboard(&c, hist, a.id, 2).unwrap();
+        let in_b = add_to_pinboard(&c, hist, b.id, 2).unwrap();
+
+        let moved = move_to_pinboard(&c, in_a.id, b.id, 5).unwrap();
+        assert_eq!(moved.id, in_b.id);
+        assert_eq!(moved.last_used_at, 5);
+        assert!(matches!(get(&c, in_a.id), Err(AppError::NotFound(_))));
+    }
+
+    #[test]
+    fn move_within_the_same_pinboard_keeps_it() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let a = pinboards::create(&c, "A", "red", 1).unwrap();
+        let (hist, _) = upsert_history(&c, &new("halo"), 1).unwrap();
+        let in_a = add_to_pinboard(&c, hist, a.id, 2).unwrap();
+
+        assert_eq!(move_to_pinboard(&c, in_a.id, a.id, 3).unwrap().id, in_a.id);
+        assert!(get(&c, in_a.id).is_ok());
     }
 }

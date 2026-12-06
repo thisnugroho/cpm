@@ -1,12 +1,20 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import type { Clip } from "./lib/types";
+import type { Clip, Pinboard } from "./lib/types";
 
-const copyClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
+const copyClip = vi.fn<(id: number, paste?: boolean) => Promise<null>>(() => Promise.resolve(null));
 const hidePanel = vi.fn(() => Promise.resolve(null));
+const getClips = vi.fn<(p: { pinboardId?: number }) => Promise<Clip[]>>();
+const addToPinboard = vi.fn<(clipId: number, boardId: number) => Promise<null>>(() => Promise.resolve(null));
+const createPinboard = vi.fn<(name: string, color: string) => Promise<Pinboard>>();
+const deletePinboard = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
+const moveToPinboard = vi.fn<(clipId: number, boardId: number) => Promise<null>>(() => Promise.resolve(null));
+const deleteClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
 let panelShown: (() => void) | undefined;
+
+const board: Pinboard = { id: 7, name: "Link penting", color: "red", position: 0, createdAt: 0 };
 
 const clip = (id: number, content: string): Clip => ({
   id,
@@ -30,8 +38,15 @@ vi.mock("./lib/ipc", async (importOriginal) => {
   const real = await importOriginal<typeof import("./lib/ipc")>();
   return {
     ...real,
-    getClips: () => Promise.resolve(clips),
-    copyClip: (id: number) => copyClip(id),
+    getClips: (p: { pinboardId?: number }) => getClips(p),
+    listPinboards: () => Promise.resolve([board]),
+    onPinboardsChanged: () => Promise.resolve(() => {}),
+    addToPinboard: (clipId: number, boardId: number) => addToPinboard(clipId, boardId),
+    createPinboard: (name: string, color: string) => createPinboard(name, color),
+    deletePinboard: (id: number) => deletePinboard(id),
+    deleteClip: (id: number) => deleteClip(id),
+    moveToPinboard: (clipId: number, boardId: number) => moveToPinboard(clipId, boardId),
+    copyClip: (id: number, paste?: boolean) => copyClip(id, paste),
     hidePanel: () => hidePanel(),
     onClipsChanged: () => Promise.resolve(() => {}),
     onPanelShown: (handler: () => void) => {
@@ -51,8 +66,8 @@ describe("App keyboard", () => {
   afterEach(cleanup);
 
   beforeEach(() => {
-    copyClip.mockClear();
-    hidePanel.mockClear();
+    vi.clearAllMocks();
+    getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : clips));
   });
 
   it("selects the first card, moves with arrows, and copies with Enter", async () => {
@@ -62,19 +77,25 @@ describe("App keyboard", () => {
     await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowLeft}{Enter}");
-    expect(copyClip).toHaveBeenCalledWith(2);
+    expect(copyClip).toHaveBeenCalledWith(2, true);
+  });
+
+  it("copies without pasting with ⌥⏎", async () => {
+    await renderApp();
+    await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+    expect(copyClip).toHaveBeenCalledWith(1, false);
   });
 
   it("copies by position with ⌘ and a digit", async () => {
     await renderApp();
     await userEvent.keyboard("{Meta>}3{/Meta}");
-    expect(copyClip).toHaveBeenCalledWith(3);
+    expect(copyClip).toHaveBeenCalledWith(3, true);
   });
 
   it("copies on double-click", async () => {
     const options = await renderApp();
     await userEvent.dblClick(options[1]);
-    expect(copyClip).toHaveBeenCalledWith(2);
+    expect(copyClip).toHaveBeenCalledWith(2, true);
   });
 
   it("starts a search when typing, Esc clears it, then Esc hides the panel", async () => {
@@ -101,5 +122,145 @@ describe("App keyboard", () => {
     panelShown?.();
     await waitFor(() => expect(screen.getByRole("searchbox", { name: "Cari riwayat" })).toHaveValue(""));
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("App collections", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : clips));
+  });
+
+  it("shows collection tabs and switches with Tab", async () => {
+    await renderApp();
+    const tab = await screen.findByRole("tab", { name: "Link penting" });
+    expect(tab).toHaveAttribute("aria-selected", "false");
+
+    await userEvent.keyboard("{Tab}");
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(getClips).toHaveBeenLastCalledWith(expect.objectContaining({ pinboardId: 7 }));
+    expect(await screen.findByText(/Koleksi ini masih kosong/)).toBeInTheDocument();
+
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(screen.getByRole("tab", { name: "Clipboard" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("saves the selected card to a collection with ⌘S", async () => {
+    await renderApp();
+    await screen.findByRole("tab", { name: "Link penting" });
+    await userEvent.keyboard("{Meta>}s{/Meta}");
+
+    const menu = screen.getByRole("menu", { name: "Tindakan item" });
+    expect(menu).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(addToPinboard).toHaveBeenCalledWith(1, 7);
+    expect(await screen.findByRole("status")).toHaveTextContent("Disimpan ke Link penting.");
+  });
+
+  it("creates a collection from ⌘S and saves the card into it", async () => {
+    createPinboard.mockResolvedValue({ ...board, id: 9, name: "Kode", color: "green" });
+    await renderApp();
+    await screen.findByRole("tab", { name: "Link penting" });
+
+    await userEvent.keyboard("{Meta>}s{/Meta}");
+    await userEvent.click(screen.getByRole("menuitem", { name: /koleksi baru/ }));
+    const dialog = screen.getByRole("dialog", { name: "Koleksi baru" });
+    expect(screen.getByRole("button", { name: "Simpan" })).toBeDisabled();
+
+    await userEvent.keyboard("Kode");
+    await userEvent.click(screen.getByRole("radio", { name: "Hijau" }));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(createPinboard).toHaveBeenCalledWith("Kode", "green");
+    await waitFor(() => expect(addToPinboard).toHaveBeenCalledWith(1, 9));
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("closes a dialog with Esc without hiding the panel", async () => {
+    await renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "Koleksi baru" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(hidePanel).not.toHaveBeenCalled();
+  });
+
+  it("deletes a collection only after confirming", async () => {
+    await renderApp();
+    const tab = await screen.findByRole("tab", { name: "Link penting" });
+    await userEvent.pointer({ keys: "[MouseRight]", target: tab });
+    await userEvent.click(screen.getByRole("menuitem", { name: "Hapus koleksi…" }));
+
+    const confirm = screen.getByRole("alertdialog", { name: "Hapus koleksi “Link penting”?" });
+    expect(screen.getByRole("button", { name: "Batal" })).toHaveFocus();
+    expect(deletePinboard).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Hapus" }));
+    expect(deletePinboard).toHaveBeenCalledWith(7);
+    expect(confirm).not.toBeInTheDocument();
+  });
+
+  it("opens the card actions with ⌘K, including collection actions on a collection tab", async () => {
+    await renderApp();
+    await screen.findByRole("tab", { name: "Link penting" });
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(screen.getByRole("menuitem", { name: /Tempel/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Hapus koleksi…" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(hidePanel).not.toHaveBeenCalled();
+
+    getClips.mockImplementation(() => Promise.resolve(clips));
+    await userEvent.keyboard("{Tab}");
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(screen.getByRole("menuitem", { name: "Hapus koleksi…" })).toBeInTheDocument();
+  });
+
+  it("deletes the selected card with ⌘⌫", async () => {
+    await renderApp();
+    await userEvent.keyboard("{ArrowRight}{Meta>}{Backspace}{/Meta}");
+    expect(deleteClip).toHaveBeenCalledWith(2);
+  });
+
+  const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: "", dropEffect: "" });
+
+  it("drags a history card onto a collection tab to save it there", async () => {
+    const options = await renderApp();
+    const tab = await screen.findByRole("tab", { name: "Link penting" });
+    const dt = dataTransfer();
+
+    fireEvent.dragStart(options[1], { dataTransfer: dt });
+    expect(dt.setData).toHaveBeenCalledWith("application/x-cpm-clip", "2");
+    fireEvent.dragOver(tab, { dataTransfer: dt });
+    expect(dt.dropEffect).toBe("copy");
+    fireEvent.drop(tab, { dataTransfer: dt });
+
+    expect(moveToPinboard).toHaveBeenCalledWith(2, 7);
+    expect(await screen.findByRole("status")).toHaveTextContent("Disimpan ke Link penting.");
+  });
+
+  it("ignores drops when nothing from CPM is being dragged", async () => {
+    await renderApp();
+    const tab = await screen.findByRole("tab", { name: "Link penting" });
+    fireEvent.drop(tab, { dataTransfer: dataTransfer() });
+    expect(moveToPinboard).not.toHaveBeenCalled();
+  });
+
+  it("drops a card on + to create a collection for it", async () => {
+    createPinboard.mockResolvedValue({ ...board, id: 9, name: "Baru" });
+    const options = await renderApp();
+    const plus = screen.getByRole("button", { name: "Koleksi baru" });
+    const dt = dataTransfer();
+
+    fireEvent.dragStart(options[0], { dataTransfer: dt });
+    fireEvent.dragOver(plus, { dataTransfer: dt });
+    fireEvent.drop(plus, { dataTransfer: dt });
+
+    await userEvent.keyboard("Baru");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(addToPinboard).toHaveBeenCalledWith(1, 9));
   });
 });

@@ -12,7 +12,7 @@ use crate::db::pinboards::{self, PinboardUpdate};
 use crate::db::{Db, now_ms};
 use crate::error::AppError;
 use crate::models::{Clip, Pinboard};
-use crate::panel;
+use crate::{panel, paste};
 
 pub const EVENT_CLIPS_CHANGED: &str = "clips://changed";
 pub const EVENT_PINBOARDS_CHANGED: &str = "pinboards://changed";
@@ -56,6 +56,7 @@ pub async fn copy_clip(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
+    paste: Option<bool>,
 ) -> Result<(), AppError> {
     let clip = clips::get(&state.db.conn(), id)?;
     let Some(text) = clip.content.as_deref() else {
@@ -82,8 +83,11 @@ pub async fn copy_clip(
         }
     }
     emit(&app, EVENT_CLIPS_CHANGED);
-    // The item is on the clipboard; the user pastes it themselves (no auto-paste, PRD §16).
+    // Hiding hands focus back to the previous app, which then receives ⌘V (PRD §16).
     panel::hide(&app, true);
+    if paste.unwrap_or(true) {
+        paste::paste_into_previous_app();
+    }
     Ok(())
 }
 
@@ -182,6 +186,24 @@ pub async fn add_to_pinboard(
     pinboard_id: i64,
 ) -> Result<Clip, AppError> {
     let clip = clips::add_to_pinboard(&state.db.conn(), clip_id, pinboard_id, now_ms())?;
+    emit(&app, EVENT_CLIPS_CHANGED);
+    Ok(clip)
+}
+
+#[tauri::command]
+pub async fn move_to_pinboard(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    clip_id: i64,
+    pinboard_id: i64,
+) -> Result<Clip, AppError> {
+    let clip = {
+        let mut conn = state.db.conn();
+        let tx = conn.transaction()?;
+        let clip = clips::move_to_pinboard(&tx, clip_id, pinboard_id, now_ms())?;
+        tx.commit()?;
+        clip
+    };
     emit(&app, EVENT_CLIPS_CHANGED);
     Ok(clip)
 }

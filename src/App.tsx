@@ -1,25 +1,167 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BoardForm, ConfirmDeleteBoard } from "./components/BoardDialogs";
+import { cardDomId } from "./components/ClipCard";
 import { ClipStrip } from "./components/ClipStrip";
-import { TopBar } from "./components/TopBar";
+import { Menu, type MenuItem } from "./components/Menu";
+import { TopBar, type Notice } from "./components/TopBar";
 import { useClips } from "./hooks/useClips";
-import { copyClip, errorMessage, hidePanel, onPanelShown } from "./lib/ipc";
+import { usePinboards } from "./hooks/usePinboards";
+import {
+  addToPinboard,
+  copyClip,
+  createPinboard,
+  deleteClip,
+  deletePinboard,
+  errorMessage,
+  hidePanel,
+  moveToPinboard,
+  onPanelShown,
+  updatePinboard,
+} from "./lib/ipc";
 import { strings } from "./lib/strings";
+import type { Clip, Pinboard, PinboardColor } from "./lib/types";
+
+type Overlay =
+  | { kind: "cardMenu"; clipId: number; x: number; y: number; saveOnly: boolean }
+  | { kind: "boardMenu"; board: Pinboard; x: number; y: number }
+  | { kind: "boardForm"; board?: Pinboard; saveClipId?: number }
+  | { kind: "confirmDelete"; board: Pinboard };
+
+const NOTICE_MS = 3000;
 
 export default function App() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [boardId, setBoardId] = useState<number | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [draggingId, setDraggingId] = useState<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const { state, retry } = useClips(query);
+
+  const { boards } = usePinboards();
+  // A deleted pinboard falls back to the history tab.
+  const activeBoard = boards.some((b) => b.id === boardId) ? boardId : null;
+  const { state, retry } = useClips(query, activeBoard ?? undefined);
 
   const clips = useMemo(() => (state.status === "ready" ? state.clips : []), [state]);
   // Fall back to the first card so Enter always has a target.
   const selected = clips.find((c) => c.id === selectedId)?.id ?? clips[0]?.id ?? null;
 
-  const activate = useCallback((id: number) => {
-    setActionError(null);
-    copyClip(id).catch((err: unknown) => setActionError(errorMessage(err)));
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const fail = useCallback((err: unknown) => setNotice({ text: errorMessage(err), tone: "error" }), []);
+
+  const activate = useCallback(
+    (id: number, paste = true) => {
+      setNotice(null);
+      copyClip(id, paste).catch(fail);
+    },
+    [fail],
+  );
+
+  const saveTo = useCallback(
+    (clipId: number, board: Pinboard) => {
+      addToPinboard(clipId, board.id).then(
+        () => setNotice({ text: strings.savedTo(board.name), tone: "info" }),
+        fail,
+      );
+    },
+    [fail],
+  );
+
+  function dropOnBoard(board: Pinboard) {
+    if (draggingId == null) return;
+    const moved = activeBoard !== null;
+    setDraggingId(null);
+    moveToPinboard(draggingId, board.id).then(
+      () => setNotice({ text: moved ? strings.movedTo(board.name) : strings.savedTo(board.name), tone: "info" }),
+      fail,
+    );
+  }
+
+  function dropOnNew() {
+    if (draggingId == null) return;
+    setOverlay({ kind: "boardForm", saveClipId: draggingId });
+    setDraggingId(null);
+  }
+
+  const remove = useCallback(
+    (clipId: number) => {
+      const index = clips.findIndex((c) => c.id === clipId);
+      const neighbor = clips[index + 1] ?? clips[index - 1];
+      deleteClip(clipId).then(() => setSelectedId(neighbor?.id ?? null), fail);
+    },
+    [clips, fail],
+  );
+
+  const switchTab = useCallback((id: number | null) => {
+    setBoardId(id);
+    setSelectedId(null);
   }, []);
+
+  async function submitBoard(name: string, color: PinboardColor, board?: Pinboard, saveClipId?: number) {
+    if (board) {
+      await updatePinboard(board.id, { name, color });
+      return;
+    }
+    const created = await createPinboard(name, color);
+    if (saveClipId != null) saveTo(saveClipId, created);
+    else switchTab(created.id);
+  }
+
+  function removeBoard(board: Pinboard) {
+    deletePinboard(board.id).then(() => {
+      if (activeBoard === board.id) switchTab(null);
+    }, fail);
+  }
+
+  const openCardMenu = useCallback(
+    (saveOnly: boolean) => {
+      if (selected == null) return;
+      const rect = document.getElementById(cardDomId(selected))?.getBoundingClientRect();
+      setOverlay({
+        kind: "cardMenu",
+        clipId: selected,
+        x: rect ? rect.left + 12 : 16,
+        y: rect ? rect.top + 44 : 56,
+        saveOnly,
+      });
+    },
+    [selected],
+  );
+
+  function cardMenuItems(clipId: number, saveOnly: boolean): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (!saveOnly) {
+      items.push({ label: strings.paste, shortcut: "⏎", onSelect: () => activate(clipId) });
+      items.push({ label: strings.copyOnly, shortcut: "⌥⏎", onSelect: () => activate(clipId, false) });
+    }
+    for (const board of boards) {
+      if (board.id !== activeBoard) items.push({ label: strings.saveTo(board.name), onSelect: () => saveTo(clipId, board) });
+    }
+    items.push({
+      label: strings.saveToNew,
+      shortcut: saveOnly ? undefined : "⌘S",
+      onSelect: () => setOverlay({ kind: "boardForm", saveClipId: clipId }),
+    });
+    if (saveOnly) return items;
+
+    items.push({ label: strings.delete, shortcut: "⌘⌫", danger: true, onSelect: () => remove(clipId) });
+    const board = boards.find((b) => b.id === activeBoard);
+    if (board) items.push(...boardMenuItems(board));
+    return items;
+  }
+
+  function boardMenuItems(board: Pinboard): MenuItem[] {
+    return [
+      { label: strings.editBoard, onSelect: () => setOverlay({ kind: "boardForm", board }) },
+      { label: strings.deleteBoard, danger: true, onSelect: () => setOverlay({ kind: "confirmDelete", board }) },
+    ];
+  }
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -27,7 +169,9 @@ export default function App() {
     void onPanelShown(() => {
       setQuery("");
       setSelectedId(null);
-      setActionError(null);
+      setBoardId(null);
+      setOverlay(null);
+      setNotice(null);
       searchRef.current?.blur();
     }).then((fn) => {
       if (cancelled) fn();
@@ -40,13 +184,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // Menus and dialogs handle their own keys.
+    if (overlay) return;
+
     function onKeyDown(e: KeyboardEvent) {
       const index = clips.findIndex((c) => c.id === selected);
+      const inSearch = document.activeElement === searchRef.current;
 
       if (e.key === "Escape") {
         e.preventDefault();
         if (query) setQuery("");
         else void hidePanel();
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const tabs = [null, ...boards.map((b) => b.id)];
+        const at = tabs.indexOf(activeBoard);
+        switchTab(tabs[(at + (e.shiftKey ? -1 : 1) + tabs.length) % tabs.length] ?? null);
         return;
       }
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -59,11 +214,30 @@ export default function App() {
       }
       if (e.key === "Enter" && selected != null) {
         e.preventDefault();
-        activate(selected);
+        // ⌥⏎ copies without pasting.
+        activate(selected, !e.altKey);
+        return;
+      }
+      if (e.metaKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        openCardMenu(true);
+        return;
+      }
+      if (e.metaKey && e.key === "Backspace") {
+        // Inside a non-empty search field, ⌘⌫ keeps its text-editing meaning.
+        if (inSearch && query) return;
+        e.preventDefault();
+        if (selected != null) remove(selected);
+        return;
+      }
+      const actionsKey = e.metaKey && e.key.toLowerCase() === "k";
+      if (actionsKey || e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+        e.preventDefault();
+        openCardMenu(false);
         return;
       }
       if (e.metaKey && /^[1-9]$/.test(e.key)) {
-        const clip = clips[Number(e.key) - 1];
+        const clip = clips[Number(e.key) - 1] as Clip | undefined;
         if (clip) {
           e.preventDefault();
           activate(clip.id);
@@ -72,13 +246,11 @@ export default function App() {
       }
       // Typing anywhere starts a search; the key lands in the field that just got focus.
       const typing = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
-      if (typing && document.activeElement !== searchRef.current) {
-        searchRef.current?.focus();
-      }
+      if (typing && !inSearch) searchRef.current?.focus();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [clips, selected, query, activate]);
+  }, [overlay, clips, selected, query, boards, activeBoard, activate, remove, switchTab, openCardMenu]);
 
   return (
     <main
@@ -93,7 +265,15 @@ export default function App() {
           setSelectedId(null);
         }}
         inputRef={searchRef}
-        error={actionError}
+        boards={boards}
+        activeBoard={activeBoard}
+        onTabChange={switchTab}
+        onBoardMenu={(board, x, y) => setOverlay({ kind: "boardMenu", board, x, y })}
+        onCreateBoard={() => setOverlay({ kind: "boardForm" })}
+        notice={notice}
+        dragging={draggingId !== null}
+        onDropOnBoard={dropOnBoard}
+        onDropOnNew={dropOnNew}
       />
       <ClipStrip
         state={state}
@@ -101,8 +281,46 @@ export default function App() {
         selectedId={selected}
         onSelect={setSelectedId}
         onActivate={activate}
+        onMenu={(clipId, x, y) => setOverlay({ kind: "cardMenu", clipId, x, y, saveOnly: false })}
         onRetry={retry}
+        inBoard={activeBoard !== null}
+        draggingId={draggingId}
+        onDragStart={setDraggingId}
+        onDragEnd={() => setDraggingId(null)}
       />
+
+      {overlay?.kind === "cardMenu" && (
+        <Menu
+          label={strings.cardMenuLabel}
+          items={cardMenuItems(overlay.clipId, overlay.saveOnly)}
+          x={overlay.x}
+          y={overlay.y}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "boardMenu" && (
+        <Menu
+          label={strings.boardMenuLabel}
+          items={boardMenuItems(overlay.board)}
+          x={overlay.x}
+          y={overlay.y}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "boardForm" && (
+        <BoardForm
+          board={overlay.board}
+          onSubmit={(name, color) => submitBoard(name, color, overlay.board, overlay.saveClipId)}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "confirmDelete" && (
+        <ConfirmDeleteBoard
+          board={overlay.board}
+          onConfirm={() => removeBoard(overlay.board)}
+          onClose={() => setOverlay(null)}
+        />
+      )}
     </main>
   );
 }

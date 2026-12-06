@@ -19,10 +19,21 @@
   --color-type-link: #0a66d8;
   --color-type-image: #b4237a;
   --color-on-type: #ffffff;
+  --color-danger: #c4241b;
+  --color-danger-text: #c4241b;
+  --color-board-red: #ff3b30;
+  --color-board-orange: #ff9500;
+  --color-board-yellow: #ffcc00;
+  --color-board-green: #28cd41;
+  --color-board-blue: #007aff;
+  --color-board-purple: #af52de;
+  --color-board-gray: #8e8e93;
+  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.18);
   --color-accent-fallback: #0a66d8;
 
   --radius-panel: 16px;
   --radius-card: 10px;
+  --radius-menu: 8px;
   --radius-control: 6px;
   --radius-keycap: 4px;
 }
@@ -39,6 +50,14 @@
     --color-control-hover: rgba(255, 255, 255, 0.08);
     --color-control-active: rgba(255, 255, 255, 0.14);
     --color-accent-fallback: #5aa9ff;
+    --color-danger-text: #ff7a70;
+    --color-board-red: #ff453a;
+    --color-board-orange: #ff9f0a;
+    --color-board-yellow: #ffd60a;
+    --color-board-green: #32d74b;
+    --color-board-blue: #0a84ff;
+    --color-board-purple: #bf5af2;
+    --color-board-gray: #98989d;
   }
 }
 

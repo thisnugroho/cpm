@@ -18,8 +18,11 @@ export interface GetClipsParams {
 
 export const getClips = (params: GetClipsParams = {}) => invoke<Clip[]>("get_clips", { ...params });
 
-/** Put the clip back on the clipboard and hide the panel. Never pastes. */
-export const copyClip = (id: number) => invoke<null>("copy_clip", { id });
+/**
+ * Put the clip on the clipboard, hide the panel, and (with `paste`) send ⌘V to the app that
+ * was in front. Pasting needs the macOS Accessibility permission; without it the clip is only copied.
+ */
+export const copyClip = (id: number, paste = true) => invoke<null>("copy_clip", { id, paste });
 
 /** Hide the panel and hand focus back to the app that was in front. */
 export const hidePanel = () => invoke<null>("hide_panel");
@@ -52,6 +55,10 @@ export const deletePinboard = (id: number) => invoke<null>("delete_pinboard", { 
 
 export const addToPinboard = (clipId: number, pinboardId: number) =>
   invoke<Clip>("add_to_pinboard", { clipId, pinboardId });
+
+/** Put a clip into a pinboard; a clip from another pinboard leaves its old one. */
+export const moveToPinboard = (clipId: number, pinboardId: number) =>
+  invoke<Clip>("move_to_pinboard", { clipId, pinboardId });
 
 export const onClipsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.clipsChanged, () => handler());

@@ -1,21 +1,86 @@
-import type { RefObject } from "react";
+import { useState, type DragEvent, type MouseEvent, type RefObject } from "react";
 import { strings } from "../lib/strings";
-import { SearchIcon } from "./Icons";
+import type { Pinboard } from "../lib/types";
+import { boardDotClass } from "./BoardDialogs";
+import { PlusIcon, SearchIcon } from "./Icons";
+
+export interface Notice {
+  text: string;
+  tone: "info" | "error";
+}
 
 interface TopBarProps {
   query: string;
   onQueryChange: (query: string) => void;
   inputRef: RefObject<HTMLInputElement | null>;
-  /** Last failed action, such as a copy the backend refused. */
-  error: string | null;
+  boards: Pinboard[];
+  /** `null` is the clipboard history tab. */
+  activeBoard: number | null;
+  onTabChange: (boardId: number | null) => void;
+  onBoardMenu: (board: Pinboard, x: number, y: number) => void;
+  onCreateBoard: () => void;
+  notice: Notice | null;
+  /** A card is being dragged; collection tabs and `+` accept it. */
+  dragging?: boolean;
+  onDropOnBoard?: (board: Pinboard) => void;
+  onDropOnNew?: () => void;
 }
 
-export function TopBar({ query, onQueryChange, inputRef, error }: TopBarProps) {
+const tabClass = (active: boolean, dropOver = false) =>
+  [
+    "flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-[13px] font-medium leading-4 transition-[background-color,box-shadow] duration-100",
+    active || dropOver ? "bg-control-active text-text-primary" : "text-text-secondary-on-panel hover:bg-control-hover",
+    dropOver ? "shadow-[0_0_0_2px_var(--accent)]" : "",
+  ].join(" ");
+
+type DropTarget = number | "new";
+
+export function TopBar({
+  query,
+  onQueryChange,
+  inputRef,
+  boards,
+  activeBoard,
+  onTabChange,
+  onBoardMenu,
+  onCreateBoard,
+  notice,
+  dragging = false,
+  onDropOnBoard = () => {},
+  onDropOnNew = () => {},
+}: TopBarProps) {
+  const [over, setOver] = useState<DropTarget | null>(null);
+  const dropOver = dragging ? over : null;
+
+  /** Drag handlers for a target, or none when nothing is being dragged. */
+  function dropProps(target: DropTarget, onDrop: () => void) {
+    if (!dragging) return {};
+    return {
+      onDragOver: (e: DragEvent) => {
+        e.preventDefault();
+        // A card from a collection moves; a history card is copied (DESIGN.md §5).
+        e.dataTransfer.dropEffect = activeBoard === null || target === "new" ? "copy" : "move";
+        setOver(target);
+      },
+      onDragLeave: () => setOver((cur) => (cur === target ? null : cur)),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        setOver(null);
+        onDrop();
+      },
+    };
+  }
+
+  function openMenu(board: Pinboard, e: MouseEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    onBoardMenu(board, e.clientX, e.clientY);
+  }
+
   return (
     <header className="relative flex h-11 shrink-0 items-center justify-center gap-2 px-4">
       <label
         htmlFor="search"
-        className="flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-text-secondary-on-panel transition-colors duration-100 focus-within:bg-control-active hover:bg-control-hover"
+        className="flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-text-secondary-on-panel transition-colors duration-100 focus-within:bg-control-active hover:bg-control-hover"
       >
         <SearchIcon />
         <span className="sr-only">{strings.searchLabel}</span>
@@ -34,20 +99,61 @@ export function TopBar({ query, onQueryChange, inputRef, error }: TopBarProps) {
         />
       </label>
 
-      <div role="tablist" aria-label={strings.tabListLabel} className="flex items-center gap-1">
+      <div
+        role="tablist"
+        aria-label={strings.tabListLabel}
+        className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+      >
         <button
           type="button"
           role="tab"
-          aria-selected="true"
-          className="h-7 rounded-[var(--radius-control)] bg-control-active px-2.5 text-[13px] font-medium leading-4 text-text-primary"
+          aria-selected={activeBoard === null}
+          tabIndex={-1}
+          onClick={() => onTabChange(null)}
+          className={tabClass(activeBoard === null)}
         >
           {strings.tabClipboard}
         </button>
+        {boards.map((board) => (
+          <button
+            key={board.id}
+            type="button"
+            role="tab"
+            aria-selected={activeBoard === board.id}
+            tabIndex={-1}
+            title={board.name}
+            onClick={() => onTabChange(board.id)}
+            onContextMenu={(e) => openMenu(board, e)}
+            {...(board.id === activeBoard ? {} : dropProps(board.id, () => onDropOnBoard(board)))}
+            className={tabClass(activeBoard === board.id, dropOver === board.id)}
+          >
+            <span aria-hidden="true" className={`pointer-events-none size-2 rounded-full ${boardDotClass[board.color]}`} />
+            <span className="pointer-events-none max-w-[16ch] truncate">{board.name}</span>
+          </button>
+        ))}
       </div>
 
-      {error && (
-        <p role="alert" className="absolute right-4 max-w-[40%] truncate text-[11px] leading-[14px] text-text-secondary-on-panel">
-          {error}
+      <button
+        type="button"
+        aria-label={strings.newBoard}
+        title={strings.newBoard}
+        onClick={onCreateBoard}
+        {...dropProps("new", onDropOnNew)}
+        className={`flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-[background-color,box-shadow] duration-100 ${
+          dropOver === "new"
+            ? "bg-control-active text-text-primary shadow-[0_0_0_2px_var(--accent)]"
+            : "text-text-secondary-on-panel hover:bg-control-hover"
+        }`}
+      >
+        <PlusIcon className="pointer-events-none" />
+      </button>
+
+      {notice && (
+        <p
+          role={notice.tone === "error" ? "alert" : "status"}
+          className="absolute right-4 max-w-[30%] truncate text-[11px] leading-[14px] text-text-secondary-on-panel"
+        >
+          {notice.text}
         </p>
       )}
     </header>

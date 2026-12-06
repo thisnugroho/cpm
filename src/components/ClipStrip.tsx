@@ -8,9 +8,15 @@ interface ClipStripProps {
   query: string;
   selectedId: number | null;
   onSelect: (id: number) => void;
-  /** Enter, double-click, or ⌘n: copy the clip. */
-  onActivate: (id: number) => void;
+  /** Enter, double-click, or ⌘n: paste the clip (`paste` false: copy only). */
+  onActivate: (id: number, paste: boolean) => void;
+  onMenu: (id: number, x: number, y: number) => void;
   onRetry: () => void;
+  draggingId?: number | null;
+  onDragStart?: (id: number) => void;
+  onDragEnd?: () => void;
+  /** True on a pinboard tab, which has its own empty message. */
+  inBoard?: boolean;
 }
 
 function Message({ children }: { children: ReactNode }) {
@@ -21,7 +27,19 @@ function Message({ children }: { children: ReactNode }) {
   );
 }
 
-export function ClipStrip({ state, query, selectedId, onSelect, onActivate, onRetry }: ClipStripProps) {
+export function ClipStrip({
+  state,
+  query,
+  selectedId,
+  onSelect,
+  onActivate,
+  onMenu,
+  onRetry,
+  inBoard = false,
+  draggingId = null,
+  onDragStart = () => {},
+  onDragEnd = () => {},
+}: ClipStripProps) {
   if (state.status === "loading") {
     return (
       <Message>
@@ -54,7 +72,7 @@ export function ClipStrip({ state, query, selectedId, onSelect, onActivate, onRe
   if (state.clips.length === 0) {
     return (
       <Message>
-        <p>{query ? strings.noResults(query) : strings.emptyHistory}</p>
+        <p>{query ? strings.noResults(query) : inBoard ? strings.emptyBoard : strings.emptyHistory}</p>
       </Message>
     );
   }
@@ -73,7 +91,11 @@ export function ClipStrip({ state, query, selectedId, onSelect, onActivate, onRe
           position={i + 1}
           selected={clip.id === selectedId}
           onSelect={() => onSelect(clip.id)}
-          onActivate={() => onActivate(clip.id)}
+          onActivate={(paste) => onActivate(clip.id, paste)}
+          onMenu={(x, y) => onMenu(clip.id, x, y)}
+          dragging={clip.id === draggingId}
+          onDragStart={() => onDragStart(clip.id)}
+          onDragEnd={onDragEnd}
         />
       ))}
     </div>
