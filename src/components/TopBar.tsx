@@ -1,14 +1,18 @@
+import type { RefObject } from "react";
 import { strings } from "../lib/strings";
 import { SearchIcon } from "./Icons";
 
 interface TopBarProps {
   query: string;
   onQueryChange: (query: string) => void;
+  inputRef: RefObject<HTMLInputElement | null>;
+  /** Last failed action, such as a copy the backend refused. */
+  error: string | null;
 }
 
-export function TopBar({ query, onQueryChange }: TopBarProps) {
+export function TopBar({ query, onQueryChange, inputRef, error }: TopBarProps) {
   return (
-    <header className="flex h-11 shrink-0 items-center justify-center gap-2 px-4">
+    <header className="relative flex h-11 shrink-0 items-center justify-center gap-2 px-4">
       <label
         htmlFor="search"
         className="flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-text-secondary-on-panel transition-colors duration-100 focus-within:bg-control-active hover:bg-control-hover"
@@ -16,6 +20,7 @@ export function TopBar({ query, onQueryChange }: TopBarProps) {
         <SearchIcon />
         <span className="sr-only">{strings.searchLabel}</span>
         <input
+          ref={inputRef}
           id="search"
           type="search"
           value={query}
@@ -23,7 +28,9 @@ export function TopBar({ query, onQueryChange }: TopBarProps) {
           placeholder={strings.searchPlaceholder}
           autoComplete="off"
           spellCheck={false}
-          className="w-24 bg-transparent text-[13px] text-text-primary placeholder:text-text-secondary-on-panel focus:w-60 focus:outline-none"
+          className={`bg-transparent text-[13px] text-text-primary placeholder:text-text-secondary-on-panel focus:outline-none ${
+            query ? "w-60" : "w-16 focus:w-60"
+          }`}
         />
       </label>
 
@@ -37,6 +44,12 @@ export function TopBar({ query, onQueryChange }: TopBarProps) {
           {strings.tabClipboard}
         </button>
       </div>
+
+      {error && (
+        <p role="alert" className="absolute right-4 max-w-[40%] truncate text-[11px] leading-[14px] text-text-secondary-on-panel">
+          {error}
+        </p>
+      )}
     </header>
   );
 }

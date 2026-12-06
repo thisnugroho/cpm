@@ -8,6 +8,8 @@ interface ClipStripProps {
   query: string;
   selectedId: number | null;
   onSelect: (id: number) => void;
+  /** Enter, double-click, or ⌘n: copy the clip. */
+  onActivate: (id: number) => void;
   onRetry: () => void;
 }
 
@@ -19,7 +21,7 @@ function Message({ children }: { children: ReactNode }) {
   );
 }
 
-export function ClipStrip({ state, query, selectedId, onSelect, onRetry }: ClipStripProps) {
+export function ClipStrip({ state, query, selectedId, onSelect, onActivate, onRetry }: ClipStripProps) {
   if (state.status === "loading") {
     return (
       <Message>
@@ -62,7 +64,7 @@ export function ClipStrip({ state, query, selectedId, onSelect, onRetry }: ClipS
       role="listbox"
       aria-label={strings.stripLabel}
       aria-orientation="horizontal"
-      className="flex flex-1 items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-4"
+      className="flex flex-1 items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-4 [scrollbar-width:none]"
     >
       {state.clips.map((clip, i) => (
         <ClipCard
@@ -71,6 +73,7 @@ export function ClipStrip({ state, query, selectedId, onSelect, onRetry }: ClipS
           position={i + 1}
           selected={clip.id === selectedId}
           onSelect={() => onSelect(clip.id)}
+          onActivate={() => onActivate(clip.id)}
         />
       ))}
     </div>

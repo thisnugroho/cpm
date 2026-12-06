@@ -14,9 +14,11 @@
   --color-text-secondary-on-panel: #48484d;
   --color-control-hover: rgba(0, 0, 0, 0.06);
   --color-control-active: rgba(0, 0, 0, 0.1);
+  /* Card header fills, the same in both themes so white text keeps AA. */
   --color-type-text: #a35a00;
   --color-type-link: #0a66d8;
   --color-type-image: #b4237a;
+  --color-on-type: #ffffff;
   --color-accent-fallback: #0a66d8;
 
   --radius-panel: 16px;
@@ -36,9 +38,6 @@
     --color-text-secondary-on-panel: #bdbdc2;
     --color-control-hover: rgba(255, 255, 255, 0.08);
     --color-control-active: rgba(255, 255, 255, 0.14);
-    --color-type-text: #ffb340;
-    --color-type-link: #5aa9ff;
-    --color-type-image: #ff6fb5;
     --color-accent-fallback: #5aa9ff;
   }
 }

@@ -25,7 +25,7 @@ const noop = () => {};
 
 describe("ClipStrip", () => {
   it("shows the loading state", () => {
-    render(<ClipStrip state={{ status: "loading" }} query="" selectedId={null} onSelect={noop} onRetry={noop} />);
+    render(<ClipStrip state={{ status: "loading" }} query="" selectedId={null} onSelect={noop} onActivate={noop} onRetry={noop} />);
     expect(screen.getByRole("status")).toHaveTextContent("Memuat riwayat");
   });
 
@@ -37,6 +37,7 @@ describe("ClipStrip", () => {
         query=""
         selectedId={null}
         onSelect={noop}
+        onActivate={noop}
         onRetry={onRetry}
       />,
     );
@@ -46,13 +47,13 @@ describe("ClipStrip", () => {
   });
 
   it("shows the empty history message", () => {
-    render(<ClipStrip state={{ status: "ready", clips: [] }} query="" selectedId={null} onSelect={noop} onRetry={noop} />);
+    render(<ClipStrip state={{ status: "ready", clips: [] }} query="" selectedId={null} onSelect={noop} onActivate={noop} onRetry={noop} />);
     expect(screen.getByText(/Belum ada riwayat/)).toBeInTheDocument();
   });
 
   it("shows a no-results message that names the query", () => {
     render(
-      <ClipStrip state={{ status: "ready", clips: [] }} query="resi" selectedId={null} onSelect={noop} onRetry={noop} />,
+      <ClipStrip state={{ status: "ready", clips: [] }} query="resi" selectedId={null} onSelect={noop} onActivate={noop} onRetry={noop} />,
     );
     expect(screen.getByText("Tidak ada yang cocok dengan “resi”.")).toBeInTheDocument();
   });
@@ -64,7 +65,7 @@ describe("ClipStrip", () => {
       clip({ id: 2, kind: "link", content: "https://contoh.id/a", charCount: 19 }),
       clip({ id: 3, kind: "image", content: null, imageWidth: 1400, imageHeight: 1200 }),
     ];
-    render(<ClipStrip state={{ status: "ready", clips }} query="" selectedId={1} onSelect={onSelect} onRetry={noop} />);
+    render(<ClipStrip state={{ status: "ready", clips }} query="" selectedId={1} onSelect={onSelect} onActivate={noop} onRetry={noop} />);
 
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(3);

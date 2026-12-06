@@ -3,6 +3,8 @@ mod commands;
 mod db;
 mod error;
 mod models;
+mod panel;
+mod tray;
 
 #[cfg(not(target_os = "macos"))]
 compile_error!("CPM v0.1 hanya mendukung macOS (PRD §16).");
@@ -10,6 +12,7 @@ compile_error!("CPM v0.1 hanya mendukung macOS (PRD §16).");
 use std::sync::Arc;
 
 use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::clipboard::pasteboard::{Pasteboard, SystemPasteboard};
 use crate::clipboard::watcher::{self, Config, Monitor};
@@ -24,7 +27,18 @@ pub fn run() {
                 .level(log::LevelFilter::Info)
                 .build(),
         )
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        panel::toggle(app);
+                    }
+                })
+                .build(),
+        )
         .setup(|app| {
+            // No Dock icon and no Cmd+Tab entry; the menu bar icon replaces both.
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let db = Arc::new(Db::open(&dir.join("cpm.db"))?);
@@ -51,11 +65,22 @@ pub fn run() {
                 pasteboard,
                 config,
             });
+            app.manage(panel::PanelState::default());
+
+            panel::init(app.handle())?;
+            tray::init(app)?;
+            let toggle = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyV);
+            if let Err(e) = app.global_shortcut().register(toggle) {
+                log::error!("register ⌘⇧V: {e}");
+            }
+            // Show once at launch so starting CPM visibly does something.
+            panel::show(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_clips,
             commands::copy_clip,
+            commands::hide_panel,
             commands::delete_clip,
             commands::clear_history,
             commands::set_monitoring,

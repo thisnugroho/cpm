@@ -1,8 +1,9 @@
+import { useEffect, useRef } from "react";
 import type { Clip, ClipKind } from "../lib/types";
 import { strings } from "../lib/strings";
 import { relativeTime } from "../lib/time";
 
-const dotClass: Record<ClipKind, string> = {
+const headerClass: Record<ClipKind, string> = {
   text: "bg-type-text",
   link: "bg-type-link",
   image: "bg-type-image",
@@ -14,6 +15,15 @@ interface ClipCardProps {
   position: number;
   selected: boolean;
   onSelect: () => void;
+  onActivate: () => void;
+}
+
+function hostname(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }
 
 function footerText(clip: Clip): string {
@@ -21,55 +31,73 @@ function footerText(clip: Clip): string {
     return `${clip.imageWidth} × ${clip.imageHeight}`;
   }
   if (clip.kind === "link" && clip.content) {
-    try {
-      return new URL(clip.content).hostname;
-    } catch {
-      return clip.content;
-    }
+    return strings.charCount(clip.content.length);
   }
   return clip.charCount != null ? strings.charCount(clip.charCount) : "";
 }
 
-export function ClipCard({ clip, position, selected, onSelect }: ClipCardProps) {
-  const body = clip.preview ?? clip.content ?? "";
+function Body({ clip }: { clip: Clip }) {
+  const text = clip.preview ?? clip.content ?? "";
+  const host = clip.kind === "link" && clip.content ? hostname(clip.content) : null;
+
+  if (host) {
+    return (
+      <div className="flex flex-1 flex-col gap-1 overflow-hidden px-3 pt-3">
+        <p className="truncate text-[15px] font-semibold leading-5 text-text-primary">{host}</p>
+        <p className="line-clamp-4 break-all text-text-secondary">{clip.content}</p>
+      </div>
+    );
+  }
+  return (
+    <p className="line-clamp-7 flex-1 overflow-hidden px-3 pt-3 break-words whitespace-pre-wrap text-text-primary">
+      {text}
+    </p>
+  );
+}
+
+export function ClipCard({ clip, position, selected, onSelect, onActivate }: ClipCardProps) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected]);
 
   return (
     <div
+      ref={ref}
       role="option"
       aria-selected={selected}
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
+      onDoubleClick={onActivate}
       className={[
-        "flex h-[212px] w-[220px] shrink-0 flex-col rounded-[var(--radius-card)] border bg-card-bg transition-colors duration-100",
+        "flex h-[224px] w-[236px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border bg-card-bg transition-[border-color,box-shadow] duration-100",
         selected
-          ? "border-transparent shadow-[0_0_0_1px_var(--color-card-bg),0_0_0_3px_var(--accent)]"
+          ? "border-transparent shadow-[0_0_0_2px_var(--color-card-bg),0_0_0_5px_var(--accent)]"
           : "border-card-border hover:border-card-border-hover",
       ].join(" ")}
     >
-      <div className="flex h-8 items-center justify-between px-3">
-        <span className="flex items-center gap-1.5 text-[13px] font-medium leading-4 text-text-secondary">
-          <span className={`size-2 rounded-full ${dotClass[clip.kind]}`} aria-hidden="true" />
-          {strings.kind[clip.kind]}
-        </span>
-        <time
-          dateTime={new Date(clip.lastUsedAt).toISOString()}
-          className="text-[11px] leading-[14px] tabular-nums text-text-secondary"
-        >
-          {relativeTime(clip.lastUsedAt)}
-        </time>
-      </div>
-
-      <p className="line-clamp-6 flex-1 overflow-hidden px-3 break-words whitespace-pre-wrap text-text-primary">
-        {body}
-      </p>
-
-      <div className="flex h-6 items-center justify-between px-3 pb-1 text-[11px] leading-[14px] tabular-nums text-text-secondary">
-        <span className="truncate">{footerText(clip)}</span>
+      <div className={`flex h-11 shrink-0 items-center justify-between gap-2 px-3 text-on-type ${headerClass[clip.kind]}`}>
+        <div className="flex min-w-0 flex-col">
+          <span className="text-[13px] font-semibold leading-4">{strings.kind[clip.kind]}</span>
+          <time
+            dateTime={new Date(clip.lastUsedAt).toISOString()}
+            className="truncate text-[11px] leading-[14px] tabular-nums"
+          >
+            {relativeTime(clip.lastUsedAt)}
+          </time>
+        </div>
         {position <= 9 && (
-          <kbd className="rounded-[var(--radius-keycap)] border border-card-border px-1 font-sans">
+          <kbd className="rounded-[var(--radius-keycap)] border border-white/70 px-1.5 font-sans text-[11px] leading-[16px] tabular-nums">
             ⌘{position}
           </kbd>
         )}
+      </div>
+
+      <Body clip={clip} />
+
+      <div className="flex h-7 shrink-0 items-center justify-center px-3 text-[11px] leading-[14px] tabular-nums text-text-secondary">
+        <span className="truncate">{footerText(clip)}</span>
       </div>
     </div>
   );

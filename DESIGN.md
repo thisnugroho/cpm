@@ -3,10 +3,13 @@
 Arah visual CPM. Sumber token untuk semua UI; `AGENTS.md` §6 menjelaskan cara memakainya bersama antislop.
 Referensi tata letak: `docs/design/popup-reference.png` (struktur saja, bukan gaya).
 
-Dial: ENERGY 1 / RHYTHM 1 / MOTION 1
+Dial: ENERGY 2 / RHYTHM 1 / MOTION 1
 
-Design Read: panel utilitas macOS untuk orang yang bekerja dengan keyboard, bahasa visual native macOS yang tenang,
-dial ENERGY 1 / RHYTHM 1 / MOTION 1.
+Design Read: panel utilitas macOS untuk orang yang bekerja dengan keyboard, bahasa visual native macOS,
+kartu dengan header berwarna per tipe agar mudah dipindai, dial ENERGY 2 / RHYTHM 1 / MOTION 1.
+
+Riwayat: v0.1 awal memakai ENERGY 1 (titik tipe kecil). Dinaikkan ke 2 atas permintaan pengguna (2026-12-06) karena
+hasilnya terasa terlalu polos; header berwarna membuat tipe terbaca dari jauh tanpa membaca label.
 
 ---
 
@@ -15,9 +18,9 @@ dial ENERGY 1 / RHYTHM 1 / MOTION 1.
 CPM adalah alat, bukan tujuan. Panel muncul sebentar, pengguna memilih satu item, panel hilang.
 Desain harus terasa seperti bagian dari macOS: tenang, cepat dibaca, tidak berebut perhatian dengan aplikasi yang sedang dipakai.
 
-- **Kepribadian:** tenang, rapi, sigap.
+- **Kepribadian:** rapi, sigap, mudah dipindai.
 - **Fokus utama per layar:** kartu yang sedang terpilih. Semua elemen lain mengalah padanya.
-- **Motif identitas:** *keycap angka*. Setiap kartu 1 sampai 9 membawa nomor kecil berbentuk tombol keyboard di pojok kanan bawah
+- **Motif identitas:** *keycap angka*. Setiap kartu 1 sampai 9 membawa nomor kecil berbentuk tombol keyboard di pojok kanan header
   (`⌘1` … `⌘9`), angka tabular. Motif ini mengulang janji CPM, yaitu semua bisa dicapai dari keyboard, dan berguna, bukan hiasan.
 - **Aksen tunggal:** warna aksen sistem macOS pengguna (Pengaturan Sistem > Tampilan), hanya dipakai untuk cincin fokus kartu terpilih
   dan tab aktif. Tidak dipakai untuk tombol, ikon, atau latar.
@@ -39,16 +42,18 @@ Tema mengikuti sistem (`prefers-color-scheme`); keduanya wajib berfungsi. Pengat
 | `control-hover` | `rgba(0,0,0,0.06)` | `rgba(255,255,255,0.08)` | Hover tab & tombol ikon |
 | `control-active` | `rgba(0,0,0,0.10)` | `rgba(255,255,255,0.14)` | Tab aktif, tombol ditekan |
 
-### Warna tipe (titik 8 px di header kartu)
+### Warna tipe (latar header kartu)
 
-| Tipe | Light | Dark | Alasan |
-|---|---|---|---|
-| Teks | `#A35A00` amber | `#FFB340` | Hangat dan netral, tipe paling sering, tidak boleh mencolok. |
-| Link | `#0A66D8` biru | `#5AA9FF` | Konvensi lama: biru berarti tautan. |
-| Gambar | `#B4237A` magenta | `#FF6FB5` | Jelas berbeda dari dua tipe lain, juga untuk buta warna merah-hijau. |
+Sama di kedua tema; teks header selalu `#FFFFFF`.
 
-Warna tipe hanya dipakai di titik kecil, tidak pernah sebagai latar header atau warna teks. Label tipe ditulis dengan `text-secondary`,
-jadi warna bukan satu-satunya penanda.
+| Tipe | Warna | Alasan |
+|---|---|---|
+| Teks | `#A35A00` amber | Hangat dan netral, tipe paling sering. |
+| Link | `#0A66D8` biru | Konvensi lama: biru berarti tautan. |
+| Gambar | `#B4237A` magenta | Jelas berbeda dari dua tipe lain, juga untuk buta warna merah-hijau. |
+
+Warna tipe hanya dipakai sebagai latar header kartu, tidak di tempat lain. Header selalu memuat label tipe tertulis,
+jadi warna bukan satu-satunya penanda. Warna tidak dibuat lebih terang di mode gelap karena teks putih butuh latar yang cukup gelap.
 
 ### Aksen
 
@@ -74,8 +79,9 @@ dark di atas putih ≈ `#3E3E40`).
 | `text-secondary` dark di `card-bg` | 5.42 | AA |
 | `text-secondary-on-panel` light di panel terburuk | 5.90 | AA |
 | `text-secondary-on-panel` dark di panel terburuk | 5.70 | AA |
-| Titik Teks light / dark di `card-bg` | 5.22 / 7.81 | ≥ 3:1 non-teks |
-| Titik Gambar light / dark di `card-bg` | 6.07 / 5.44 | ≥ 3:1 non-teks |
+| Putih di header Teks `#A35A00` | 5.22 | AA |
+| Putih di header Link `#0A66D8` | 5.38 | AA |
+| Putih di header Gambar `#B4237A` | 6.07 | AA |
 | Fallback aksen light / dark di panel terburuk | 3.49 / 4.35 | ≥ 3:1 non-teks |
 
 Ditolak: `text-secondary` di atas panel (4.32 dan 4.15, gagal AA). Karena itu ada token `text-secondary-on-panel`.
@@ -99,13 +105,14 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 
 - **Skala spasi (px):** 4, 8, 12, 16, 24. Celah antarkartu 12; padding panel 16; padding dalam kartu 12.
 - **Radius:** panel 16, kartu 10, tab & tombol ikon 6, keycap 4. Tidak ada yang berbentuk pil. Radius mengecil dari wadah ke isi.
-- **Bayangan:** hanya panel (elevasi sistem dari jendela macOS). Kartu datar dengan garis tipis, karena kartu berada di bidang yang sama.
+- **Bayangan:** hanya panel (bayangan jendela macOS). Kartu datar dengan garis tipis, karena kartu berada di bidang yang sama.
 - **Kaca/blur:** hanya panel (1 elemen). Kartu, tab, dan menu solid.
 
 ## 5. Komponen
 
 ### Panel
-- Tinggi 300 px, lebar layar dikurangi 2 × 16 px, menempel 16 px dari bawah layar.
+- Jendela melayang tanpa bingkai: tinggi 300 px, lebar layar dikurangi 2 × 16 px, 16 px di atas Dock (tepi bawah area kerja) layar tempat kursor berada.
+- Latar: material blur macOS (`popover`) dengan `panel-fill` di atasnya, radius 16, bayangan jendela sistem.
 - Susunan: bilah atas (44 px) lalu deretan kartu yang digeser horizontal.
 
 ### Bilah atas
@@ -114,11 +121,12 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 - Saat pengguna mengetik, ikon cari berubah menjadi kolom input selebar 240 px.
 
 ### Kartu
-- 220 × 212 px, `card-bg`, garis `card-border`, radius 10.
-- **Header (32 px):** titik tipe + label tipe (`text-label`, `text-secondary`) di kiri, waktu relatif (`text-meta`) di kanan.
-- **Isi:** teks maksimal 6 baris lalu dipotong; link menampilkan domain (`text-label`) dan URL lengkap terpotong; gambar menampilkan thumbnail
-  `object-fit: cover` dengan rasio tetap.
-- **Footer (24 px):** jumlah karakter / domain / dimensi (`text-meta`, `text-secondary`) di kiri, keycap `⌘n` di kanan untuk kartu 1 sampai 9.
+- 236 × 224 px, `card-bg`, garis `card-border`, radius 10, isi terpotong oleh radius.
+- **Header (44 px):** latar warna tipe. Kiri: label tipe (13/16, 600) di atas waktu relatif (`text-meta`), keduanya putih.
+  Kanan: keycap `⌘n` (putih, garis putih 70%) untuk kartu 1 sampai 9.
+- **Isi:** teks maksimal 7 baris lalu dipotong; link menampilkan domain (15/20, 600) lalu URL lengkap (`text-secondary`, maksimal 4 baris);
+  gambar menampilkan thumbnail `object-fit: cover` dengan rasio tetap.
+- **Footer (28 px):** jumlah karakter / domain / dimensi (`text-meta`, `text-secondary`) di tengah.
 - **Terpilih:** cincin fokus aksen (lihat §2). Hover: `card-border` sedikit lebih gelap, tanpa bayangan atau perubahan ukuran.
 
 ### Ikon

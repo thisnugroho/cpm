@@ -12,6 +12,7 @@ use crate::db::pinboards::{self, PinboardUpdate};
 use crate::db::{Db, now_ms};
 use crate::error::AppError;
 use crate::models::{Clip, Pinboard};
+use crate::panel;
 
 pub const EVENT_CLIPS_CHANGED: &str = "clips://changed";
 pub const EVENT_PINBOARDS_CHANGED: &str = "pinboards://changed";
@@ -81,6 +82,14 @@ pub async fn copy_clip(
         }
     }
     emit(&app, EVENT_CLIPS_CHANGED);
+    // The item is on the clipboard; the user pastes it themselves (no auto-paste, PRD §16).
+    panel::hide(&app, true);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn hide_panel(app: AppHandle) -> Result<(), AppError> {
+    panel::hide(&app, true);
     Ok(())
 }
 

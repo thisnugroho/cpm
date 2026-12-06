@@ -6,6 +6,7 @@ import type { Clip, Pinboard, PinboardColor } from "./types";
 export const EVENTS = {
   clipsChanged: "clips://changed",
   pinboardsChanged: "pinboards://changed",
+  panelShown: "panel://shown",
 } as const;
 
 export interface GetClipsParams {
@@ -17,8 +18,11 @@ export interface GetClipsParams {
 
 export const getClips = (params: GetClipsParams = {}) => invoke<Clip[]>("get_clips", { ...params });
 
-/** Put the clip back on the clipboard. Never pastes. */
+/** Put the clip back on the clipboard and hide the panel. Never pastes. */
 export const copyClip = (id: number) => invoke<null>("copy_clip", { id });
+
+/** Hide the panel and hand focus back to the app that was in front. */
+export const hidePanel = () => invoke<null>("hide_panel");
 
 export const deleteClip = (id: number) => invoke<null>("delete_clip", { id });
 
@@ -51,6 +55,9 @@ export const addToPinboard = (clipId: number, pinboardId: number) =>
 
 export const onClipsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.clipsChanged, () => handler());
+
+export const onPanelShown = (handler: () => void): Promise<UnlistenFn> =>
+  listen(EVENTS.panelShown, () => handler());
 
 export const onPinboardsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.pinboardsChanged, () => handler());
