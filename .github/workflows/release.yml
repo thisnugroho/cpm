@@ -1,0 +1,94 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds a universal .dmg and opens a draft GitHub Release.
+# Run it by hand (workflow_dispatch) to get the .dmg as a build artifact without a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+      # Developer ID signing and notarization turn on once these secrets exist (AGENTS.md §4).
+      # Without them the app keeps the ad-hoc signature from tauri.conf.json.
+      - name: Import signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "No Apple secrets: building with an ad-hoc signature."
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build universal app
+        run: pnpm tauri build --target universal-apple-darwin
+
+      - name: Collect .dmg
+        id: dmg
+        run: |
+          dmg=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          echo "path=$dmg" >> "$GITHUB_OUTPUT"
+          shasum -a 256 "$dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpm-macos-universal
+          path: ${{ steps.dmg.outputs.path }}
+
+      - name: Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then
+            notes="Ditandatangani dengan Developer ID dan dinotarisasi."
+          else
+            notes=$(cat <<'EOF'
+          Build ini belum ditandatangani Developer ID, jadi macOS menolak membukanya pada percobaan pertama.
+
+          Cara membuka:
+          1. Buka .dmg, seret CPM ke Applications.
+          2. Buka CPM. Saat muncul peringatan, tutup peringatannya.
+          3. Buka Pengaturan Sistem > Privasi & Keamanan, gulir ke bawah, klik "Buka Saja" untuk CPM.
+
+          Tempel otomatis butuh izin Aksesibilitas. Karena build ini belum ditandatangani, izin itu perlu diberikan ulang setiap update.
+          EOF
+          )
+          fi
+          gh release create "$GITHUB_REF_NAME" "${{ steps.dmg.outputs.path }}" \
+            --draft --title "CPM $GITHUB_REF_NAME" --notes "$notes"
