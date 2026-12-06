@@ -38,10 +38,10 @@ pub fn set_monitoring(app: &AppHandle, enabled: bool) {
 
 pub fn init(app: &App) -> tauri::Result<()> {
     // No accelerator text: the shortcut is user-defined, and menu bar items have no ⌘Q of their own.
-    let open = MenuItem::with_id(app, OPEN, "Buka CPM", true, None::<&str>)?;
-    let pause = CheckMenuItem::with_id(app, PAUSE, "Jeda perekaman", true, false, None::<&str>)?;
-    let settings = MenuItem::with_id(app, SETTINGS, "Pengaturan…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, QUIT, "Keluar CPM", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, OPEN, "Open CPM", true, None::<&str>)?;
+    let pause = CheckMenuItem::with_id(app, PAUSE, "Pause Recording", true, false, None::<&str>)?;
+    let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit CPM", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[

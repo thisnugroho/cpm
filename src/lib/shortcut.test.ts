@@ -14,7 +14,7 @@ const key = (over: Partial<Parameters<typeof shortcutFromEvent>[0]>) => ({
 describe("formatShortcut", () => {
   it("uses macOS symbols in menu order", () => {
     expect(formatShortcut("Super+Shift+KeyV")).toBe("⇧⌘V");
-    expect(formatShortcut("Control+Alt+Space")).toBe("⌃⌥Spasi");
+    expect(formatShortcut("Control+Alt+Space")).toBe("⌃⌥Space");
     expect(formatShortcut("CmdOrCtrl+Digit1")).toBe("⌘1");
   });
 });

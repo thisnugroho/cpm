@@ -101,6 +101,7 @@ pub fn run() {
             commands::hide_panel,
             commands::set_panel_expanded,
             commands::delete_clip,
+            commands::set_clip_title,
             commands::clear_history,
             commands::set_monitoring,
             commands::get_monitoring,

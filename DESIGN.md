@@ -82,7 +82,7 @@ itu diterima karena nama tetap terbaca. Di pilihan warna, tiap titik punya label
 ### Bahaya
 
 - `danger`: `#C4241B` di kedua tema, hanya untuk latar tombol hapus di dialog konfirmasi, teks putih (5.81, AA).
-- Item menu "Hapus" memakai `danger-text`: `#C4241B` (light, 5.81 di `card-bg`) / `#FF7A70` (dark, 5.49 di `card-bg`).
+- Item menu "Delete" memakai `danger-text`: `#C4241B` (light, 5.81 di `card-bg`) / `#FF7A70` (dark, 5.49 di `card-bg`).
 
 ### Kontras (diperiksa dengan contrast checker antislop)
 
@@ -141,28 +141,32 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 ### Kartu
 - 236 × 224 px, `card-bg`, garis `card-border`, radius 10, isi terpotong oleh radius.
 - **Header (44 px):** latar warna tipe. Kiri: label tipe (13/16, 600) di atas waktu relatif (`text-meta`), keduanya putih.
+  Kartu yang diberi judul: judul di baris atas (13/16, 600, satu baris lalu `…`), baris bawah "Text · 20 minutes ago",
+  jadi label tipe tetap tertulis.
   Kanan: keycap `⌘n` (putih, garis putih 70%) untuk kartu 1 sampai 9.
 - **Isi:** teks maksimal 7 baris lalu dipotong; link menampilkan domain (15/20, 600) lalu URL lengkap (`text-secondary`, maksimal 4 baris);
   gambar menampilkan thumbnail `object-fit: cover` dengan rasio tetap.
-- **Pratinjau gambar**: dari menu kartu ("Pratinjau") atau Spasi, seperti Quick Look. Panel membesar memenuhi layar (margin tetap 16 px),
+- **Pratinjau gambar**: dari menu kartu ("Preview") atau Space, seperti Quick Look. Panel membesar memenuhi layar (margin tetap 16 px),
   gambar utuh `object-fit: contain` di atas `panel-fill`, judul berisi dimensi, tombol Tutup (Esc) dan Tempel (⏎). Tanpa animasi.
+- **Judul item**: dari menu kartu ("Add Title…" / "Rename…"), dialog satu kolom isian, maksimal 80 karakter.
+  Kosongkan lalu Simpan untuk menghapus judul. Judul ikut dicari.
 - **Footer (28 px):** jumlah karakter / domain / dimensi (`text-meta`, `text-secondary`) di tengah.
 - **Terpilih:** cincin fokus aksen (lihat §2). Hover: `card-border` sedikit lebih gelap, tanpa bayangan atau perubahan ukuran.
 
 ### Tab koleksi
 - Setelah tab "Clipboard": satu tab per koleksi berisi titik warna + nama (maks 16 karakter terlihat, sisanya elipsis), lalu tombol `+`.
-- Klik kanan tab koleksi membuka menu: "Ganti nama dan warna…", "Hapus koleksi…".
+- Klik kanan tab koleksi membuka menu: "Rename and Recolor…", "Delete Collection…".
 - Bilah tab bisa digeser horizontal bila koleksi banyak; kolom cari tidak ikut bergeser.
 
 ### Menu `…` dan status
-- Tombol `…` di kanan bilah atas membuka menu: "Jeda perekaman" / "Lanjutkan perekaman", lalu "Hapus semua riwayat…" (`danger-text`,
+- Tombol `…` di kanan bilah atas membuka menu: "Pause Recording" / "Resume Recording", lalu "Clear History…" (`danger-text`,
   dengan konfirmasi; item koleksi tetap).
 - Saat dijeda: di kiri bilah atas, teks "Perekaman dijeda" (`text-meta`, `text-secondary-on-panel`) + tombol kecil "Lanjutkan" (24 px).
 - Pesan singkat dan galat tinggal di kanan bilah atas, sebelum `…`. Bila ⌘⇧V gagal didaftarkan, pesannya menetap di sana:
   "⌘⇧V tidak bisa dipakai. Buka CPM dari ikon menu bar."
 
 ### Pengaturan
-- Dialog (lihat Dialog) berjudul "Pengaturan", dibuka dari menu `…`, `⌘,`, atau ikon menu bar.
+- Dialog (lihat Dialog) berjudul "Settings", dibuka dari menu `…`, `⌘,`, atau ikon menu bar.
 - Baris "Buka panel": tombol perekam berisi shortcut saat ini dengan simbol macOS dalam urutan menu (`⌃⌥⇧⌘`, mis. `⇧⌘V`).
   Klik untuk merekam: latar `control-active` + cincin aksen, teks "Tekan kombinasi baru…"; `Esc` membatalkan.
   Wajib memakai ⌘, ⌃, atau ⌥. Hasil atau galat tampil satu baris di bawahnya.
@@ -175,21 +179,21 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 - Kartu asal memudar ke opasitas 50% selama diseret; bayangan seret memakai gambar bawaan sistem.
 - Tab yang bisa menerima: saat kartu melayang di atasnya, latar `control-active` + cincin aksen 2 px (bahasa visual yang sama dengan fokus).
   Tab koleksi asal dan tab "Clipboard" tidak menerima.
-- Setelah lepas: pesan singkat "Disimpan ke …" atau "Dipindah ke …" di kanan bilah atas. Pintasan keyboard yang setara tetap `⌘S`.
+- Setelah lepas: pesan singkat "Saved to …" atau "Moved to …" di kanan bilah atas. Pintasan keyboard yang setara tetap `⌘S`.
 
 ### Menu konteks
 - Latar `card-bg`, garis `card-border`, radius 8, padding 4, bayangan kecil `0 8px 24px rgba(0,0,0,0.18)`.
   Alasan bayangan: menu melayang di atas kartu dan harus terbaca sebagai lapisan di atasnya.
 - Item 28 px, `text-body`, hover/pilihan keyboard `control-active`. Pintasan ditulis di kanan dengan `text-secondary`.
-- Klik kanan kartu atau `⌘K`: "Tempel" (`⏎`), "Salin saja" (`⌥⏎`), "Simpan ke {koleksi}" untuk tiap koleksi, "Hapus", lalu di tab koleksi juga
-  "Ganti nama dan warna…" dan "Hapus koleksi…". `⌘S` membuka bagian simpan saja.
+- Klik kanan kartu atau `⌘K`: "Paste" (`⏎`), "Copy Only" (`⌥⏎`), "Save to {koleksi}" untuk tiap koleksi, "Delete", lalu di tab koleksi juga
+  "Rename and Recolor…" dan "Delete Collection…". `⌘S` membuka bagian simpan saja.
 
 ### Dialog
 - Kartu 320 px di tengah panel, gaya sama dengan menu, radius 10, padding 16. Panel di belakangnya diredupkan `rgba(0,0,0,0.25)`.
-- Buat/ubah koleksi: kolom nama (maks 40 karakter), 7 pilihan warna, tombol "Batal" dan "Simpan".
+- Buat/ubah koleksi: kolom nama (maks 40 karakter), 7 pilihan warna, tombol "Cancel" dan "Save".
 - Tombol utama memakai warna netral terbalik (latar `text-primary`, teks `card-bg`), bukan aksen: aksen tetap khusus fokus dan tab aktif.
-- Konfirmasi hapus: judul + satu kalimat akibat, tombol "Batal" dan tombol `danger` "Hapus".
-- `Esc` menutup dialog atau menu tanpa menutup panel. Di form, `Enter` menyimpan. Di konfirmasi hapus, fokus awal ada di "Batal"
+- Konfirmasi hapus: judul + satu kalimat akibat, tombol "Cancel" dan tombol `danger` "Delete".
+- `Esc` menutup dialog atau menu tanpa menutup panel. Di form, `Enter` menyimpan. Di konfirmasi hapus, fokus awal ada di "Cancel"
   agar `Enter` tidak langsung menghapus.
 
 ### Ikon
@@ -217,6 +221,7 @@ MOTION 1: hanya perubahan state.
 
 ## 8. Suara teks
 
-- Bahasa Indonesia sehari-hari, kalimat pendek, tanpa tanda pisah panjang, tanpa emoji, tanpa kata promosi.
+- Bahasa Inggris sederhana (diubah 2026-12-06 atas permintaan pengguna), kalimat pendek, tanpa tanda pisah panjang, tanpa emoji, tanpa kata promosi.
+- Huruf besar mengikuti macOS: item menu dan tombol Title Case ("Copy Only", "Save to New Collection…"); judul dialog, pesan, dan label kalimat biasa.
 - Menyebut tombol dengan simbol macOS (`⌘`, `⇧`, `⌥`, `⏎`), sama seperti menu macOS.
 - Semua teks tinggal di `src/lib/strings.ts`.

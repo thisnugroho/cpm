@@ -15,6 +15,8 @@ pub enum ClipKind {
 pub struct Clip {
     pub id: i64,
     pub kind: ClipKind,
+    /// Set by the user to say what the clip is about. `None` shows the type label.
+    pub title: Option<String>,
     pub content: Option<String>,
     pub image_path: Option<String>,
     pub image_width: Option<u32>,
@@ -49,6 +51,7 @@ mod tests {
         let clip = Clip {
             id: 1,
             kind: ClipKind::Link,
+            title: None,
             content: Some("https://example.com".into()),
             image_path: None,
             image_width: None,

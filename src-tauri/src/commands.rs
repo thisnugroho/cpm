@@ -79,15 +79,13 @@ pub async fn copy_clip(
         (ClipKind::Image, _, Some(name)) => {
             let png = state.images.read(name).map_err(|e| {
                 log::warn!("read image clip {id}: {e}");
-                AppError::Invalid("File gambar ini sudah tidak ada.".into())
+                AppError::Invalid("This image file no longer exists.".into())
             })?;
             state.monitor.write_own(pb, Content::Png(&png))?;
         }
         (_, Some(text), _) => state.monitor.write_own(pb, Content::Text(text))?,
         _ => {
-            return Err(AppError::Invalid(
-                "Item ini tidak bisa disalin ulang.".into(),
-            ));
+            return Err(AppError::Invalid("This item can’t be copied again.".into()));
         }
     }
 
@@ -146,6 +144,18 @@ pub async fn delete_clip(
     state.clean_images();
     emit(&app, EVENT_CLIPS_CHANGED);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_clip_title(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    title: Option<String>,
+) -> Result<Clip, AppError> {
+    let clip = clips::set_title(&state.db.conn(), id, title.as_deref())?;
+    emit(&app, EVENT_CLIPS_CHANGED);
+    Ok(clip)
 }
 
 #[tauri::command]

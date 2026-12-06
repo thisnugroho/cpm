@@ -7,6 +7,7 @@ import type { Clip } from "../lib/types";
 const clip = (over: Partial<Clip>): Clip => ({
   id: 1,
   kind: "text",
+  title: null,
   content: "halo",
   imagePath: null,
   imageWidth: null,
@@ -26,7 +27,7 @@ const noop = () => {};
 describe("ClipStrip", () => {
   it("shows the loading state", () => {
     render(<ClipStrip state={{ status: "loading" }} query="" selectedId={null} onSelect={noop} onActivate={noop} onMenu={noop} onRetry={noop} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Memuat riwayat");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading history");
   });
 
   it("shows the error state and retries", async () => {
@@ -42,20 +43,20 @@ describe("ClipStrip", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Database terkunci.");
-    await userEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
   it("shows the empty history message", () => {
     render(<ClipStrip state={{ status: "ready", clips: [] }} query="" selectedId={null} onSelect={noop} onActivate={noop} onMenu={noop} onRetry={noop} />);
-    expect(screen.getByText(/Belum ada riwayat/)).toBeInTheDocument();
+    expect(screen.getByText(/No history yet/)).toBeInTheDocument();
   });
 
   it("shows a no-results message that names the query", () => {
     render(
       <ClipStrip state={{ status: "ready", clips: [] }} query="resi" selectedId={null} onSelect={noop} onActivate={noop} onMenu={noop} onRetry={noop} />,
     );
-    expect(screen.getByText("Tidak ada yang cocok dengan “resi”.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing matches “resi”.")).toBeInTheDocument();
   });
 
   it("renders cards with type label, footer, and shortcut keycap", async () => {
@@ -70,12 +71,12 @@ describe("ClipStrip", () => {
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(3);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
-    expect(options[0]).toHaveTextContent("Teks");
-    expect(options[0]).toHaveTextContent("4 karakter");
+    expect(options[0]).toHaveTextContent("Text");
+    expect(options[0]).toHaveTextContent("4 characters");
     expect(options[1]).toHaveTextContent("contoh.id");
     expect(options[2]).toHaveTextContent("1400 × 1200");
     expect(options[2]).toHaveTextContent("⌘3");
-    expect(screen.getByRole("img", { name: "Gambar 1400 × 1200 piksel" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Image, 1400 × 1200 pixels" })).toHaveAttribute(
       "src",
       `cpm-image://localhost/${"a".repeat(64)}.thumb.png`,
     );
@@ -125,6 +126,6 @@ describe("image card", () => {
     const image = clip({ id: 9, kind: "image", content: null, imagePath: `${"b".repeat(64)}.png`, imageWidth: 10, imageHeight: 10 });
     render(<ClipStrip state={{ status: "ready", clips: [image] }} query="" selectedId={9} onSelect={noop} onActivate={noop} onMenu={noop} onRetry={noop} />);
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.getByText("Gambar tidak bisa ditampilkan.")).toBeInTheDocument();
+    expect(screen.getByText("This image can’t be shown.")).toBeInTheDocument();
   });
 });

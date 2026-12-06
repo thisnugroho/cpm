@@ -1,18 +1,18 @@
 use serde::{Serialize, Serializer};
 
 /// Error type returned by every Tauri command. Messages are shown to the user, so they are
-/// in Indonesian and never include clipboard content.
+/// in English and never include clipboard content.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("Item {0} tidak ditemukan.")]
+    #[error("Item {0} was not found.")]
     NotFound(i64),
-    #[error("Koleksi {0} tidak ditemukan.")]
+    #[error("Collection {0} was not found.")]
     PinboardNotFound(i64),
     #[error("{0}")]
     Invalid(String),
-    #[error("Clipboard tidak bisa diakses.")]
+    #[error("The clipboard can’t be accessed.")]
     Clipboard,
-    #[error("Database bermasalah: {0}")]
+    #[error("Database error: {0}")]
     Db(#[from] rusqlite::Error),
 }
 
@@ -30,6 +30,6 @@ mod tests {
     #[test]
     fn serializes_as_message() {
         let json = serde_json::to_string(&AppError::NotFound(7)).unwrap();
-        assert_eq!(json, "\"Item 7 tidak ditemukan.\"");
+        assert_eq!(json, "\"Item 7 was not found.\"");
     }
 }

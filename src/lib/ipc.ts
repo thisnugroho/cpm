@@ -47,6 +47,9 @@ export const setPanelExpanded = (expanded: boolean) => invoke<null>("set_panel_e
 /** Hide the panel and hand focus back to the app that was in front. */
 export const hidePanel = () => invoke<null>("hide_panel");
 
+/** A blank or null title removes it. */
+export const setClipTitle = (id: number, title: string | null) => invoke<Clip>("set_clip_title", { id, title });
+
 export const deleteClip = (id: number) => invoke<null>("delete_clip", { id });
 
 /** Delete every history item; pinboard items stay. */

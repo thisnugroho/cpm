@@ -33,7 +33,10 @@ pub struct ListQuery {
 }
 
 const COLUMNS: &str = "id, kind, content, image_path, image_width, image_height, preview, char_count, \
-     source_app_id, source_app_name, pinboard_id, created_at, last_used_at";
+     source_app_id, source_app_name, pinboard_id, created_at, last_used_at, title";
+
+/// Longest title in characters.
+pub const TITLE_MAX: usize = 80;
 
 const DEFAULT_LIMIT: u32 = 200;
 
@@ -69,6 +72,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Clip> {
         pinboard_id: r.get(10)?,
         created_at: r.get(11)?,
         last_used_at: r.get(12)?,
+        title: r.get(13)?,
     })
 }
 
@@ -112,8 +116,9 @@ pub fn upsert_history(
     let image = clip.image.as_ref();
     conn.execute(
         "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
-                            char_count, created_at, last_used_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+                            char_count, created_at, last_used_at, title)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9,
+                 (SELECT title FROM clips WHERE hash = ?6 AND title IS NOT NULL LIMIT 1))",
         params![
             kind_to_str(clip.kind),
             clip.content,
@@ -146,9 +151,9 @@ pub fn copy_to_history(conn: &Connection, clip_id: i64, now: i64) -> Result<(i64
     }
     let inserted = conn.execute(
         "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
-                            char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at)
+                            char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at, title)
          SELECT kind, content, image_path, image_width, image_height, hash, preview,
-                char_count, source_app_id, source_app_name, NULL, ?2, ?2
+                char_count, source_app_id, source_app_name, NULL, ?2, ?2, title
          FROM clips WHERE id = ?1",
         params![clip_id, now],
     )?;
@@ -181,7 +186,7 @@ pub fn list(conn: &Connection, q: &ListQuery) -> Result<Vec<Clip>, AppError> {
     let sql = format!(
         "SELECT {COLUMNS} FROM clips
          WHERE pinboard_id IS ?1
-           AND (?2 IS NULL OR content LIKE ?2 ESCAPE '\\')
+           AND (?2 IS NULL OR content LIKE ?2 ESCAPE '\\' OR title LIKE ?2 ESCAPE '\\')
          ORDER BY last_used_at DESC, id DESC
          LIMIT ?3 OFFSET ?4"
     );
@@ -206,6 +211,25 @@ pub fn get(conn: &Connection, id: i64) -> Result<Clip, AppError> {
     )
     .optional()?
     .ok_or(AppError::NotFound(id))
+}
+
+/// Give a clip a title, or remove it with `None` or a blank string. Every row with the same
+/// content (the history item and its pinboard copies) gets the same title.
+pub fn set_title(conn: &Connection, id: i64, title: Option<&str>) -> Result<Clip, AppError> {
+    let title = title.map(str::trim).filter(|t| !t.is_empty());
+    if title.is_some_and(|t| t.chars().count() > TITLE_MAX) {
+        return Err(AppError::Invalid(format!(
+            "Titles can be at most {TITLE_MAX} characters."
+        )));
+    }
+    let updated = conn.execute(
+        "UPDATE clips SET title = ?1 WHERE hash = (SELECT hash FROM clips WHERE id = ?2)",
+        params![title, id],
+    )?;
+    if updated == 0 {
+        return Err(AppError::NotFound(id));
+    }
+    get(conn, id)
 }
 
 pub fn touch(conn: &Connection, id: i64, now: i64) -> Result<(), AppError> {
@@ -257,9 +281,9 @@ pub fn add_to_pinboard(
         None => {
             let inserted = conn.execute(
                 "INSERT INTO clips (kind, content, image_path, image_width, image_height, hash, preview,
-                                    char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at)
+                                    char_count, source_app_id, source_app_name, pinboard_id, created_at, last_used_at, title)
                  SELECT kind, content, image_path, image_width, image_height, hash, preview,
-                        char_count, source_app_id, source_app_name, ?2, ?3, ?3
+                        char_count, source_app_id, source_app_name, ?2, ?3, ?3, title
                  FROM clips WHERE id = ?1",
                 params![clip_id, pinboard_id, now],
             )?;
@@ -516,6 +540,52 @@ mod tests {
 
         assert_eq!(move_to_pinboard(&c, in_a.id, a.id, 3).unwrap().id, in_a.id);
         assert!(get(&c, in_a.id).is_ok());
+    }
+
+    #[test]
+    fn titles_are_shared_searched_and_kept() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let board = pinboards::create(&c, "Auth", "blue", 0).unwrap();
+        let (a, _) = upsert_history(&c, &new("token rahasia"), 1).unwrap();
+        let pinned = add_to_pinboard(&c, a, board.id, 2).unwrap();
+
+        let named = set_title(&c, a, Some("  Token staging  ")).unwrap();
+        assert_eq!(named.title.as_deref(), Some("Token staging"));
+        // The pinboard copy shows the same title.
+        assert_eq!(
+            get(&c, pinned.id).unwrap().title.as_deref(),
+            Some("Token staging")
+        );
+
+        let found = list(
+            &c,
+            &ListQuery {
+                query: Some("staging".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(found.len(), 1, "search matches the title");
+
+        // Copied again after it left the history: the title comes back from the pinboard copy.
+        delete(&c, a).unwrap();
+        let (again, _) = upsert_history(&c, &new("token rahasia"), 3).unwrap();
+        assert_eq!(
+            get(&c, again).unwrap().title.as_deref(),
+            Some("Token staging")
+        );
+
+        assert_eq!(set_title(&c, again, Some("   ")).unwrap().title, None);
+        assert_eq!(get(&c, pinned.id).unwrap().title, None);
+        assert!(matches!(
+            set_title(&c, again, Some(&"x".repeat(TITLE_MAX + 1))),
+            Err(AppError::Invalid(_))
+        ));
+        assert!(matches!(
+            set_title(&c, 999, Some("x")),
+            Err(AppError::NotFound(999))
+        ));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 import { strings } from "./strings";
 
-const rtf = new Intl.RelativeTimeFormat("id", { numeric: "auto" });
+const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
-/** "baru saja", "3 menit yang lalu", "2 hari yang lalu". */
+/** "just now", "3 minutes ago", "2 days ago". */
 export function relativeTime(thenMs: number, nowMs: number = Date.now()): string {
   const seconds = Math.round((thenMs - nowMs) / 1000);
   const abs = Math.abs(seconds);

@@ -13,7 +13,10 @@ use rusqlite::Connection;
 use crate::error::AppError;
 
 /// Ordered migrations. Never edit a shipped entry; append a new file instead.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/001_init.sql"),
+    include_str!("migrations/002_clip_title.sql"),
+];
 
 pub struct Db {
     conn: Mutex<Connection>,

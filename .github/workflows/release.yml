@@ -76,17 +76,17 @@ jobs:
           SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
         run: |
           if [ "$SIGNED" = "true" ]; then
-            notes="Ditandatangani dengan Developer ID dan dinotarisasi."
+            notes="Signed with Developer ID and notarized."
           else
             notes=$(cat <<'EOF'
-          Build ini belum ditandatangani Developer ID, jadi macOS menolak membukanya pada percobaan pertama.
+          This build isn't signed with a Developer ID yet, so macOS refuses to open it the first time.
 
-          Cara membuka:
-          1. Buka .dmg, seret CPM ke Applications.
-          2. Buka CPM. Saat muncul peringatan, tutup peringatannya.
-          3. Buka Pengaturan Sistem > Privasi & Keamanan, gulir ke bawah, klik "Buka Saja" untuk CPM.
+          To open it:
+          1. Open the .dmg and drag CPM to Applications.
+          2. Open CPM. When the warning appears, close it.
+          3. Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" for CPM.
 
-          Tempel otomatis butuh izin Aksesibilitas. Karena build ini belum ditandatangani, izin itu perlu diberikan ulang setiap update.
+          Auto-paste needs the Accessibility permission. Because this build isn't signed, you need to grant it again after every update.
           EOF
           )
           fi

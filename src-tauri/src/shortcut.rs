@@ -43,14 +43,12 @@ impl ShortcutState {
 fn parse(accelerator: &str) -> Result<Shortcut, AppError> {
     let shortcut: Shortcut = accelerator
         .parse()
-        .map_err(|_| AppError::Invalid("Kombinasi tombol ini tidak dikenali.".into()))?;
+        .map_err(|_| AppError::Invalid("This key combination isn’t recognized.".into()))?;
     if !shortcut
         .mods
         .intersects(Modifiers::SUPER | Modifiers::CONTROL | Modifiers::ALT)
     {
-        return Err(AppError::Invalid(
-            "Pakai minimal satu dari ⌘, ⌃, atau ⌥.".into(),
-        ));
+        return Err(AppError::Invalid("Use at least one of ⌘, ⌃, or ⌥.".into()));
     }
     Ok(shortcut)
 }
@@ -112,7 +110,7 @@ pub fn change(app: &AppHandle, accelerator: &str) -> Result<Current, AppError> {
             log::error!("restore shortcut {}: {e}", old.accelerator);
         }
         return Err(AppError::Invalid(
-            "Kombinasi ini sudah dipakai sistem atau app lain.".into(),
+            "This shortcut is already used by the system or another app.".into(),
         ));
     }
 

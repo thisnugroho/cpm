@@ -3,6 +3,7 @@ import { BoardForm, ConfirmDeleteBoard } from "./components/BoardDialogs";
 import { ConfirmDialog } from "./components/Dialog";
 import { cardDomId } from "./components/ClipCard";
 import { ClipStrip } from "./components/ClipStrip";
+import { ClipTitleForm } from "./components/ClipTitleForm";
 import { ImagePreview } from "./components/ImagePreview";
 import { Menu, type MenuItem } from "./components/Menu";
 import { TopBar, type Notice } from "./components/TopBar";
@@ -24,6 +25,7 @@ import {
   moveToPinboard,
   onPanelShown,
   onSettingsOpen,
+  setClipTitle,
   updatePinboard,
 } from "./lib/ipc";
 import { strings } from "./lib/strings";
@@ -37,7 +39,8 @@ type Overlay =
   | { kind: "moreMenu"; x: number; y: number }
   | { kind: "confirmClear" }
   | { kind: "settings" }
-  | { kind: "preview"; clip: Clip };
+  | { kind: "preview"; clip: Clip }
+  | { kind: "titleForm"; clip: Clip };
 
 const NOTICE_MS = 3000;
 
@@ -170,7 +173,13 @@ export default function App() {
       items.push({ label: strings.copyOnly, shortcut: "⌥⏎", onSelect: () => activate(clipId, false) });
       const clip = clips.find((c) => c.id === clipId);
       if (clip?.kind === "image") {
-        items.push({ label: strings.preview, shortcut: "Spasi", onSelect: () => setOverlay({ kind: "preview", clip }) });
+        items.push({ label: strings.preview, shortcut: strings.spaceKey, onSelect: () => setOverlay({ kind: "preview", clip }) });
+      }
+      if (clip) {
+        items.push({
+          label: clip.title ? strings.editTitle : strings.setTitle,
+          onSelect: () => setOverlay({ kind: "titleForm", clip }),
+        });
       }
     }
     for (const board of boards) {
@@ -386,6 +395,15 @@ export default function App() {
           onActivate={(paste) => {
             setOverlay(null);
             activate(overlay.clip.id, paste);
+          }}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "titleForm" && (
+        <ClipTitleForm
+          title={overlay.clip.title}
+          onSubmit={async (title) => {
+            await setClipTitle(overlay.clip.id, title || null);
           }}
           onClose={() => setOverlay(null)}
         />

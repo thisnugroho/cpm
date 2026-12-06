@@ -29,7 +29,7 @@ describe("ipc", () => {
   });
 
   it("turns any rejection into a message", () => {
-    expect(ipc.errorMessage("Item 3 tidak ditemukan.")).toBe("Item 3 tidak ditemukan.");
+    expect(ipc.errorMessage("Item 3 was not found.")).toBe("Item 3 was not found.");
     expect(ipc.errorMessage(new Error("boom"))).toBe("boom");
   });
 });

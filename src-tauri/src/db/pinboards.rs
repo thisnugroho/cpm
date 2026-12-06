@@ -21,11 +21,11 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<Pinboard> {
 fn clean_name(name: &str) -> Result<String, AppError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(AppError::Invalid("Nama koleksi tidak boleh kosong.".into()));
+        return Err(AppError::Invalid("A collection needs a name.".into()));
     }
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(AppError::Invalid(format!(
-            "Nama koleksi maksimal {MAX_NAME_CHARS} karakter."
+            "Collection names can be at most {MAX_NAME_CHARS} characters."
         )));
     }
     Ok(name.to_owned())
@@ -35,9 +35,7 @@ fn check_color(color: &str) -> Result<(), AppError> {
     if COLORS.contains(&color) {
         Ok(())
     } else {
-        Err(AppError::Invalid(format!(
-            "Warna \"{color}\" tidak dikenal."
-        )))
+        Err(AppError::Invalid(format!("Unknown color \"{color}\".")))
     }
 }
 

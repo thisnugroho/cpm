@@ -15,6 +15,7 @@ const deleteClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(nu
 const setMonitoring = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
 const clearHistory = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
 const setPanelExpanded = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
+const setClipTitle = vi.fn<(id: number, title: string | null) => Promise<null>>(() => Promise.resolve(null));
 const setShortcut = vi.fn<(s: string) => Promise<{ shortcut: string; shortcutRegistered: boolean }>>();
 let settingsOpen: (() => void) | undefined;
 let monitoringOn = true;
@@ -27,6 +28,7 @@ const board: Pinboard = { id: 7, name: "Link penting", color: "red", position: 0
 const clip = (id: number, content: string): Clip => ({
   id,
   kind: "text",
+  title: null,
   content,
   imagePath: null,
   imageWidth: null,
@@ -53,6 +55,7 @@ vi.mock("./lib/ipc", async (importOriginal) => {
     createPinboard: (name: string, color: string) => createPinboard(name, color),
     deletePinboard: (id: number) => deletePinboard(id),
     deleteClip: (id: number) => deleteClip(id),
+    setClipTitle: (id: number, title: string | null) => setClipTitle(id, title),
     moveToPinboard: (clipId: number, boardId: number) => moveToPinboard(clipId, boardId),
     getMonitoring: () => Promise.resolve(monitoringOn),
     setMonitoring: (on: boolean) => setMonitoring(on),
@@ -122,7 +125,7 @@ describe("App keyboard", () => {
 
   it("starts a search when typing, Esc clears it, then Esc hides the panel", async () => {
     await renderApp();
-    const search = screen.getByRole("searchbox", { name: "Cari riwayat" });
+    const search = screen.getByRole("searchbox", { name: "Search history" });
 
     await userEvent.keyboard("du");
     expect(search).toHaveFocus();
@@ -142,7 +145,7 @@ describe("App keyboard", () => {
     await userEvent.keyboard("x");
 
     panelShown?.();
-    await waitFor(() => expect(screen.getByRole("searchbox", { name: "Cari riwayat" })).toHaveValue(""));
+    await waitFor(() => expect(screen.getByRole("searchbox", { name: "Search history" })).toHaveValue(""));
     expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
   });
 });
@@ -163,7 +166,7 @@ describe("App collections", () => {
     await userEvent.keyboard("{Tab}");
     expect(tab).toHaveAttribute("aria-selected", "true");
     expect(getClips).toHaveBeenLastCalledWith(expect.objectContaining({ pinboardId: 7 }));
-    expect(await screen.findByText(/Koleksi ini masih kosong/)).toBeInTheDocument();
+    expect(await screen.findByText(/This collection is empty/)).toBeInTheDocument();
 
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
     expect(screen.getByRole("tab", { name: "Clipboard" })).toHaveAttribute("aria-selected", "true");
@@ -174,11 +177,11 @@ describe("App collections", () => {
     await screen.findByRole("tab", { name: "Link penting" });
     await userEvent.keyboard("{Meta>}s{/Meta}");
 
-    const menu = screen.getByRole("menu", { name: "Tindakan item" });
+    const menu = screen.getByRole("menu", { name: "Item actions" });
     expect(menu).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(addToPinboard).toHaveBeenCalledWith(1, 7);
-    expect(await screen.findByRole("status")).toHaveTextContent("Disimpan ke Link penting.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved to Link penting.");
   });
 
   it("creates a collection from ⌘S and saves the card into it", async () => {
@@ -187,13 +190,13 @@ describe("App collections", () => {
     await screen.findByRole("tab", { name: "Link penting" });
 
     await userEvent.keyboard("{Meta>}s{/Meta}");
-    await userEvent.click(screen.getByRole("menuitem", { name: /koleksi baru/ }));
-    const dialog = screen.getByRole("dialog", { name: "Koleksi baru" });
-    expect(screen.getByRole("button", { name: "Simpan" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("menuitem", { name: /New Collection/ }));
+    const dialog = screen.getByRole("dialog", { name: "New collection" });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
     await userEvent.keyboard("Kode");
-    await userEvent.click(screen.getByRole("radio", { name: "Hijau" }));
-    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Green" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(createPinboard).toHaveBeenCalledWith("Kode", "green");
     await waitFor(() => expect(addToPinboard).toHaveBeenCalledWith(1, 9));
@@ -202,7 +205,7 @@ describe("App collections", () => {
 
   it("closes a dialog with Esc without hiding the panel", async () => {
     await renderApp();
-    await userEvent.click(screen.getByRole("button", { name: "Koleksi baru" }));
+    await userEvent.click(screen.getByRole("button", { name: "New collection" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
@@ -214,13 +217,13 @@ describe("App collections", () => {
     await renderApp();
     const tab = await screen.findByRole("tab", { name: "Link penting" });
     await userEvent.pointer({ keys: "[MouseRight]", target: tab });
-    await userEvent.click(screen.getByRole("menuitem", { name: "Hapus koleksi…" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete Collection…" }));
 
-    const confirm = screen.getByRole("alertdialog", { name: "Hapus koleksi “Link penting”?" });
-    expect(screen.getByRole("button", { name: "Batal" })).toHaveFocus();
+    const confirm = screen.getByRole("alertdialog", { name: "Delete the “Link penting” collection?" });
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(deletePinboard).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Hapus" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(deletePinboard).toHaveBeenCalledWith(7);
     expect(confirm).not.toBeInTheDocument();
   });
@@ -229,8 +232,8 @@ describe("App collections", () => {
     await renderApp();
     await screen.findByRole("tab", { name: "Link penting" });
     await userEvent.keyboard("{Meta>}k{/Meta}");
-    expect(screen.getByRole("menuitem", { name: /Tempel/ })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Hapus koleksi…" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Paste/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete Collection…" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(hidePanel).not.toHaveBeenCalled();
@@ -238,7 +241,37 @@ describe("App collections", () => {
     getClips.mockImplementation(() => Promise.resolve(clips));
     await userEvent.keyboard("{Tab}");
     await userEvent.keyboard("{Meta>}k{/Meta}");
-    expect(screen.getByRole("menuitem", { name: "Hapus koleksi…" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete Collection…" })).toBeInTheDocument();
+  });
+
+  it("gives a card a title from its menu and shows it in the header", async () => {
+    const options = await renderApp();
+    fireEvent.contextMenu(options[1]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Add Title…" }));
+    const dialog = screen.getByRole("dialog", { name: "Item title" });
+    const input = within(dialog).getByRole("textbox", { name: "Title" });
+    expect(input).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await userEvent.type(input, "  Daftar tugas  {Enter}");
+    expect(setClipTitle).toHaveBeenCalledWith(2, "Daftar tugas");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(hidePanel).not.toHaveBeenCalled();
+  });
+
+  it("shows a title with the type label and removes it when cleared", async () => {
+    const named = { ...clip(1, "satu"), title: "Daftar tugas" };
+    getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : [named, ...clips.slice(1)]));
+    const options = await renderApp();
+    expect(within(options[0]).getByText("Daftar tugas")).toBeInTheDocument();
+    expect(within(options[0]).getByText(/^Text · /)).toBeInTheDocument();
+
+    fireEvent.contextMenu(options[0]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    const input = screen.getByRole("textbox", { name: "Title" });
+    await userEvent.clear(input);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(setClipTitle).toHaveBeenCalledWith(1, null);
   });
 
   it("previews an image from the card menu, grows the panel, and pastes from the preview", async () => {
@@ -253,12 +286,12 @@ describe("App collections", () => {
     };
     getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : [image, ...clips]));
     render(<App />);
-    const card = await screen.findByRole("option", { name: /Gambar/ });
+    const card = await screen.findByRole("option", { name: /Image/ });
     fireEvent.contextMenu(card);
-    await userEvent.click(screen.getByRole("menuitem", { name: /Pratinjau/ }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Preview/ }));
 
-    const dialog = screen.getByRole("dialog", { name: "Gambar 1400 × 900" });
-    expect(within(dialog).getByRole("img", { name: "Gambar 1400 × 900 piksel" })).toHaveAttribute(
+    const dialog = screen.getByRole("dialog", { name: "Image 1400 × 900" });
+    expect(within(dialog).getByRole("img", { name: "Image, 1400 × 900 pixels" })).toHaveAttribute(
       "src",
       `cpm-image://localhost/${"c".repeat(64)}.png`,
     );
@@ -280,7 +313,7 @@ describe("App collections", () => {
   it("does not offer a preview for text cards", async () => {
     await renderApp();
     fireEvent.contextMenu(screen.getAllByRole("option")[0]);
-    expect(screen.queryByRole("menuitem", { name: /Pratinjau/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Preview/ })).not.toBeInTheDocument();
   });
 
   it("deletes the selected card with ⌘⌫", async () => {
@@ -303,7 +336,7 @@ describe("App collections", () => {
     fireEvent.drop(tab, { dataTransfer: dt });
 
     expect(moveToPinboard).toHaveBeenCalledWith(2, 7);
-    expect(await screen.findByRole("status")).toHaveTextContent("Disimpan ke Link penting.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved to Link penting.");
   });
 
   it("ignores drops when nothing from CPM is being dragged", async () => {
@@ -316,7 +349,7 @@ describe("App collections", () => {
   it("drops a card on + to create a collection for it", async () => {
     createPinboard.mockResolvedValue({ ...board, id: 9, name: "Baru" });
     const options = await renderApp();
-    const plus = screen.getByRole("button", { name: "Koleksi baru" });
+    const plus = screen.getByRole("button", { name: "New collection" });
     const dt = dataTransfer();
 
     fireEvent.dragStart(options[0], { dataTransfer: dt });
@@ -324,7 +357,7 @@ describe("App collections", () => {
     fireEvent.drop(plus, { dataTransfer: dt });
 
     await userEvent.keyboard("Baru");
-    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(addToPinboard).toHaveBeenCalledWith(1, 9));
   });
 });
@@ -341,41 +374,41 @@ describe("App menu and status", () => {
 
   it("pauses recording from the … menu and shows the paused banner", async () => {
     await renderApp();
-    await userEvent.click(screen.getByRole("button", { name: "Lainnya" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Jeda perekaman" }));
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Pause Recording" }));
     expect(setMonitoring).toHaveBeenCalledWith(false);
 
     // The backend confirms through monitoring://changed, as it does for the menu bar item.
     act(() => monitoringChanged?.(false));
-    expect(screen.getByText("Perekaman dijeda")).toBeInTheDocument();
+    expect(screen.getByText("Recording paused")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Lanjutkan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(setMonitoring).toHaveBeenLastCalledWith(true);
   });
 
   it("shows the paused banner when the app opens paused", async () => {
     monitoringOn = false;
     await renderApp();
-    expect(await screen.findByText("Perekaman dijeda")).toBeInTheDocument();
+    expect(await screen.findByText("Recording paused")).toBeInTheDocument();
   });
 
   it("clears history only after confirming", async () => {
     await renderApp();
-    await userEvent.click(screen.getByRole("button", { name: "Lainnya" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: /Hapus semua riwayat/ }));
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Clear History/ }));
 
-    expect(screen.getByRole("alertdialog", { name: "Hapus semua riwayat?" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Batal" })).toHaveFocus();
+    expect(screen.getByRole("alertdialog", { name: "Clear all history?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     expect(clearHistory).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Hapus" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     expect(clearHistory).toHaveBeenCalledOnce();
   });
 
   it("says so when ⌘⇧V could not be registered", async () => {
     shortcutOk = false;
     await renderApp();
-    expect(await screen.findByRole("alert")).toHaveTextContent("⇧⌘V tidak bisa dipakai");
+    expect(await screen.findByRole("alert")).toHaveTextContent("⇧⌘V can’t be used");
   });
 });
 
@@ -389,49 +422,49 @@ describe("Settings", () => {
   async function openSettings() {
     await renderApp();
     await userEvent.keyboard("{Meta>},{/Meta}");
-    return screen.getByRole("dialog", { name: "Pengaturan" });
+    return screen.getByRole("dialog", { name: "Settings" });
   }
 
   it("opens with ⌘, and from the menu bar event, showing backup as coming soon", async () => {
     const dialog = await openSettings();
-    expect(dialog).toHaveTextContent("Segera hadir");
-    expect(screen.getByRole("button", { name: /Shortcut buka panel: ⇧⌘V/ })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Coming soon");
+    expect(screen.getByRole("button", { name: /Shortcut to open the panel: ⇧⌘V/ })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Selesai" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     act(() => settingsOpen?.());
-    expect(screen.getByRole("dialog", { name: "Pengaturan" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
   });
 
   it("records a new shortcut and saves it", async () => {
     setShortcut.mockResolvedValue({ shortcut: "Alt+Super+KeyC", shortcutRegistered: true });
     await openSettings();
-    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
-    expect(screen.getByRole("button", { name: "Tekan kombinasi baru…" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
+    expect(screen.getByRole("button", { name: "Press the new shortcut…" })).toBeInTheDocument();
 
     await userEvent.keyboard("{Alt>}{Meta>}c{/Meta}{/Alt}");
     expect(setShortcut).toHaveBeenCalledWith("Alt+Super+KeyC");
-    expect(await screen.findByRole("status")).toHaveTextContent("Shortcut diganti ke ⌥⌘C.");
-    expect(screen.getByRole("button", { name: /Shortcut buka panel: ⌥⌘C/ })).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Shortcut changed to ⌥⌘C.");
+    expect(screen.getByRole("button", { name: /Shortcut to open the panel: ⌥⌘C/ })).toBeInTheDocument();
   });
 
   it("refuses a shortcut without ⌘, ⌃, or ⌥ and keeps recording", async () => {
     await openSettings();
-    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
     await userEvent.keyboard("{Shift>}c{/Shift}");
     expect(setShortcut).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Pakai minimal satu dari ⌘, ⌃, atau ⌥.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Use at least one of ⌘, ⌃, or ⌥.");
   });
 
   it("shows the backend reason when the shortcut is taken, and Esc while recording only cancels", async () => {
-    setShortcut.mockRejectedValue("Kombinasi ini sudah dipakai sistem atau app lain.");
+    setShortcut.mockRejectedValue("This shortcut is already used by the system or another app.");
     const dialog = await openSettings();
-    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
     await userEvent.keyboard("{Meta>}{Shift>}v{/Shift}{/Meta}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("sudah dipakai");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already used");
 
-    await userEvent.click(screen.getByRole("button", { name: /Shortcut buka panel/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
     await userEvent.keyboard("{Escape}");
     expect(dialog).toBeInTheDocument();
     expect(hidePanel).not.toHaveBeenCalled();

@@ -149,12 +149,14 @@ export function ClipCard({
     >
       <div className={`flex h-11 shrink-0 items-center justify-between gap-2 px-3 text-on-type ${headerClass[clip.kind]}`}>
         <div className="flex min-w-0 flex-col">
-          <span className="text-[13px] font-semibold leading-4">{strings.kind[clip.kind]}</span>
+          <span className="truncate text-[13px] font-semibold leading-4">{clip.title ?? strings.kind[clip.kind]}</span>
           <time
             dateTime={new Date(clip.lastUsedAt).toISOString()}
             className="truncate text-[11px] leading-[14px] tabular-nums"
           >
-            {relativeTime(clip.lastUsedAt)}
+            {clip.title
+              ? strings.kindAndTime(strings.kind[clip.kind], relativeTime(clip.lastUsedAt))
+              : relativeTime(clip.lastUsedAt)}
           </time>
         </div>
         {position <= 9 && (

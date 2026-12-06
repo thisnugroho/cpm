@@ -4,6 +4,8 @@ export type ClipKind = "text" | "link" | "image";
 export interface Clip {
   id: number;
   kind: ClipKind;
+  /** Set by the user; shared by the history item and its collection copies. */
+  title: string | null;
   content: string | null;
   imagePath: string | null;
   imageWidth: number | null;

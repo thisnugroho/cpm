@@ -23,6 +23,7 @@ const { useClips } = await import("./useClips");
 const clip = (id: number, content: string): Clip => ({
   id,
   kind: "text",
+  title: null,
   content,
   imagePath: null,
   imageWidth: null,

@@ -8,7 +8,7 @@ const MODIFIERS: [token: string, symbol: string][] = [
 ];
 
 const KEY_SYMBOLS: Record<string, string> = {
-  Space: "Spasi",
+  Space: "Space",
   Enter: "↩",
   Backspace: "⌫",
   Tab: "⇥",
