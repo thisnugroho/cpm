@@ -13,12 +13,14 @@ interface MenuProps {
   /** Viewport point the menu opens from; it is moved inward if it would overflow. */
   x: number;
   y: number;
+  /** "end": `x` is the menu's right edge, for menus opened from the right side. */
+  align?: "start" | "end";
   onClose: () => void;
 }
 
 const EDGE = 8;
 
-export function Menu({ label, items, x, y, onClose }: MenuProps) {
+export function Menu({ label, items, x, y, align = "start", onClose }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -27,12 +29,13 @@ export function Menu({ label, items, x, y, onClose }: MenuProps) {
     const el = ref.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
+    const left = align === "end" ? x - width : x;
     setPos({
-      left: Math.max(EDGE, Math.min(x, window.innerWidth - width - EDGE)),
+      left: Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE)),
       top: Math.max(EDGE, Math.min(y, window.innerHeight - height - EDGE)),
     });
     el.focus();
-  }, [x, y]);
+  }, [x, y, align]);
 
   function choose(item: MenuItem) {
     onClose();

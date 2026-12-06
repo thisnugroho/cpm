@@ -79,4 +79,39 @@ describe("ClipStrip", () => {
     await userEvent.click(options[1]);
     expect(onSelect).toHaveBeenCalledWith(2);
   });
+
+  it("renders only nearby cards when the list is long", () => {
+    const many = Array.from({ length: 300 }, (_, i) => clip({ id: i + 1, content: `item ${i + 1}` }));
+    render(
+      <ClipStrip
+        state={{ status: "ready", clips: many }}
+        query=""
+        selectedId={1}
+        onSelect={noop}
+        onActivate={noop}
+        onMenu={noop}
+        onRetry={noop}
+      />,
+    );
+    const options = screen.getAllByRole("option");
+    expect(options.length).toBeLessThan(20);
+    expect(options[0]).toHaveAttribute("aria-setsize", "300");
+    expect(options[0]).toHaveAttribute("aria-posinset", "1");
+  });
+
+  it("renders every card when the list is short", () => {
+    const few = Array.from({ length: 100 }, (_, i) => clip({ id: i + 1 }));
+    render(
+      <ClipStrip
+        state={{ status: "ready", clips: few }}
+        query=""
+        selectedId={1}
+        onSelect={noop}
+        onActivate={noop}
+        onMenu={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(screen.getAllByRole("option")).toHaveLength(100);
+  });
 });

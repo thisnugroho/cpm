@@ -2,7 +2,7 @@ import { useState, type DragEvent, type MouseEvent, type RefObject } from "react
 import { strings } from "../lib/strings";
 import type { Pinboard } from "../lib/types";
 import { boardDotClass } from "./BoardDialogs";
-import { PlusIcon, SearchIcon } from "./Icons";
+import { MoreIcon, PlusIcon, SearchIcon } from "./Icons";
 
 export interface Notice {
   text: string;
@@ -20,6 +20,9 @@ interface TopBarProps {
   onBoardMenu: (board: Pinboard, x: number, y: number) => void;
   onCreateBoard: () => void;
   notice: Notice | null;
+  paused: boolean;
+  onResume: () => void;
+  onMoreMenu: (x: number, y: number) => void;
   /** A card is being dragged; collection tabs and `+` accept it. */
   dragging?: boolean;
   onDropOnBoard?: (board: Pinboard) => void;
@@ -45,6 +48,9 @@ export function TopBar({
   onBoardMenu,
   onCreateBoard,
   notice,
+  paused,
+  onResume,
+  onMoreMenu,
   dragging = false,
   onDropOnBoard = () => {},
   onDropOnNew = () => {},
@@ -148,14 +154,44 @@ export function TopBar({
         <PlusIcon className="pointer-events-none" />
       </button>
 
-      {notice && (
-        <p
-          role={notice.tone === "error" ? "alert" : "status"}
-          className="absolute right-4 max-w-[30%] truncate text-[11px] leading-[14px] text-text-secondary-on-panel"
-        >
-          {notice.text}
-        </p>
+      {paused && (
+        <div className="absolute left-4 flex items-center gap-2">
+          <p role="status" className="text-[11px] leading-[14px] text-text-secondary-on-panel">
+            {strings.paused}
+          </p>
+          <button
+            type="button"
+            onClick={onResume}
+            className="h-6 rounded-[var(--radius-control)] bg-control-hover px-2 text-[11px] font-medium leading-[14px] text-text-primary transition-colors duration-100 hover:bg-control-active"
+          >
+            {strings.resume}
+          </button>
+        </div>
       )}
+
+      <div className="absolute right-4 flex max-w-[30%] items-center gap-2">
+        {notice && (
+          <p
+            role={notice.tone === "error" ? "alert" : "status"}
+            className="truncate text-[11px] leading-[14px] text-text-secondary-on-panel"
+          >
+            {notice.text}
+          </p>
+        )}
+        <button
+          type="button"
+          aria-label={strings.moreMenu}
+          title={strings.moreMenu}
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            onMoreMenu(r.right, r.bottom + 4);
+          }}
+          className="flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-text-secondary-on-panel transition-colors duration-100 hover:bg-control-hover"
+        >
+          <MoreIcon />
+        </button>
+      </div>
     </header>
   );
 }

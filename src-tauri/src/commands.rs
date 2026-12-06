@@ -12,7 +12,7 @@ use crate::db::pinboards::{self, PinboardUpdate};
 use crate::db::{Db, now_ms};
 use crate::error::AppError;
 use crate::models::{Clip, Pinboard};
-use crate::{panel, paste};
+use crate::{panel, paste, tray};
 
 pub const EVENT_CLIPS_CHANGED: &str = "clips://changed";
 pub const EVENT_PINBOARDS_CHANGED: &str = "pinboards://changed";
@@ -28,6 +28,10 @@ fn emit(app: &AppHandle, event: &str) {
     if let Err(e) = app.emit(event, ()) {
         log::warn!("emit {event}: {e}");
     }
+}
+
+pub struct ShortcutStatus {
+    pub registered: bool,
 }
 
 #[tauri::command]
@@ -116,15 +120,21 @@ pub async fn clear_history(app: AppHandle, state: State<'_, AppState>) -> Result
 }
 
 #[tauri::command]
-pub async fn set_monitoring(state: State<'_, AppState>, enabled: bool) -> Result<(), AppError> {
-    state.monitor.set_enabled(enabled);
-    log::info!("monitoring enabled={enabled}");
+pub async fn set_monitoring(app: AppHandle, enabled: bool) -> Result<(), AppError> {
+    tray::set_monitoring(&app, enabled);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn get_monitoring(state: State<'_, AppState>) -> Result<bool, AppError> {
     Ok(state.monitor.is_enabled())
+}
+
+/// Whether ⌘⇧V was registered at launch. Another app that already owns it can win silently,
+/// so `true` does not guarantee the shortcut reaches CPM.
+#[tauri::command]
+pub async fn get_shortcut_registered(state: State<'_, ShortcutStatus>) -> Result<bool, AppError> {
+    Ok(state.registered)
 }
 
 #[tauri::command]

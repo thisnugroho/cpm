@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { errorMessage } from "../lib/ipc";
 import { strings } from "../lib/strings";
 import type { Pinboard, PinboardColor } from "../lib/types";
-import { Dialog, DialogButton } from "./Dialog";
+import { ConfirmDialog, Dialog, DialogButton } from "./Dialog";
 
 export const BOARD_COLORS: PinboardColor[] = ["red", "orange", "yellow", "green", "blue", "purple", "gray"];
 
@@ -110,20 +110,12 @@ interface ConfirmDeleteProps {
 
 export function ConfirmDeleteBoard({ board, onConfirm, onClose }: ConfirmDeleteProps) {
   return (
-    <Dialog title={strings.deleteBoardTitle(board.name)} role="alertdialog" onClose={onClose}>
-      <p className="mb-4 text-text-secondary">{strings.deleteBoardBody}</p>
-      <div className="flex justify-end gap-2">
-        <DialogButton onClick={onClose}>{strings.cancel}</DialogButton>
-        <DialogButton
-          variant="danger"
-          onClick={() => {
-            onClose();
-            onConfirm();
-          }}
-        >
-          {strings.delete}
-        </DialogButton>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      title={strings.deleteBoardTitle(board.name)}
+      body={strings.deleteBoardBody}
+      confirmLabel={strings.delete}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
   );
 }

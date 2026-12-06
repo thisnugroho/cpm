@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import type { LoadState } from "../lib/types";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Clip, LoadState } from "../lib/types";
 import { strings } from "../lib/strings";
 import { ClipCard } from "./ClipCard";
 
@@ -78,26 +78,117 @@ export function ClipStrip({
   }
 
   return (
+    <Cards
+      clips={state.clips}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      onActivate={onActivate}
+      onMenu={onMenu}
+      draggingId={draggingId}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    />
+  );
+}
+
+/** Lists longer than this render only the cards near the viewport (AGENTS.md §6). */
+export const VIRTUALIZE_AFTER = 100;
+const CARD_WIDTH = 236;
+const CARD_HEIGHT = 224;
+const GAP = 12;
+const STRIDE = CARD_WIDTH + GAP;
+const PAD = 16;
+const OVERSCAN = 4;
+
+interface CardsProps {
+  clips: Clip[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+  onActivate: (id: number, paste: boolean) => void;
+  onMenu: (id: number, x: number, y: number) => void;
+  draggingId: number | null;
+  onDragStart: (id: number) => void;
+  onDragEnd: () => void;
+}
+
+function Cards({ clips, selectedId, onSelect, onActivate, onMenu, draggingId, onDragStart, onDragEnd }: CardsProps) {
+  const virtual = clips.length > VIRTUALIZE_AFTER;
+  const ref = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ left: 0, width: 0 });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!virtual || !el) return;
+    const update = () => setView({ left: el.scrollLeft, width: el.clientWidth });
+    update();
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [virtual]);
+
+  // Cards scroll themselves into view; in the virtual strip the selected one may not exist yet.
+  const selectedIndex = clips.findIndex((c) => c.id === selectedId);
+  useEffect(() => {
+    const el = ref.current;
+    if (!virtual || !el || selectedIndex < 0) return;
+    const left = PAD + selectedIndex * STRIDE;
+    const right = left + CARD_WIDTH;
+    if (left - PAD < el.scrollLeft) el.scrollLeft = left - PAD;
+    else if (right + PAD > el.scrollLeft + el.clientWidth) el.scrollLeft = right + PAD - el.clientWidth;
+  }, [virtual, selectedIndex]);
+
+  const first = virtual ? Math.max(0, Math.floor((view.left - PAD) / STRIDE) - OVERSCAN) : 0;
+  const last = virtual ? Math.min(clips.length, Math.ceil((view.left + view.width) / STRIDE) + OVERSCAN) : clips.length;
+
+  const cards = clips.slice(first, last).map((clip, offset) => {
+    const i = first + offset;
+    return (
+      <ClipCard
+        key={clip.id}
+        clip={clip}
+        position={i + 1}
+        total={clips.length}
+        selected={clip.id === selectedId}
+        onSelect={() => onSelect(clip.id)}
+        onActivate={(paste) => onActivate(clip.id, paste)}
+        onMenu={(x, y) => onMenu(clip.id, x, y)}
+        dragging={clip.id === draggingId}
+        onDragStart={() => onDragStart(clip.id)}
+        onDragEnd={onDragEnd}
+        autoScroll={!virtual}
+        style={virtual ? { position: "absolute", top: 0, left: i * STRIDE } : undefined}
+      />
+    );
+  });
+
+  return (
     <div
+      ref={ref}
       role="listbox"
       aria-label={strings.stripLabel}
       aria-orientation="horizontal"
       className="flex flex-1 items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-4 [scrollbar-width:none]"
     >
-      {state.clips.map((clip, i) => (
-        <ClipCard
-          key={clip.id}
-          clip={clip}
-          position={i + 1}
-          selected={clip.id === selectedId}
-          onSelect={() => onSelect(clip.id)}
-          onActivate={(paste) => onActivate(clip.id, paste)}
-          onMenu={(x, y) => onMenu(clip.id, x, y)}
-          dragging={clip.id === draggingId}
-          onDragStart={() => onDragStart(clip.id)}
-          onDragEnd={onDragEnd}
-        />
-      ))}
+      {virtual ? (
+        <div
+          className="relative shrink-0"
+          style={{ width: clips.length * STRIDE - GAP + PAD, height: CARD_HEIGHT }}
+        >
+          {cards}
+        </div>
+      ) : (
+        cards
+      )}
     </div>
   );
 }

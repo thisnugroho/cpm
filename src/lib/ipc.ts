@@ -7,6 +7,7 @@ export const EVENTS = {
   clipsChanged: "clips://changed",
   pinboardsChanged: "pinboards://changed",
   panelShown: "panel://shown",
+  monitoringChanged: "monitoring://changed",
 } as const;
 
 export interface GetClipsParams {
@@ -35,6 +36,9 @@ export const clearHistory = () => invoke<null>("clear_history");
 export const setMonitoring = (enabled: boolean) => invoke<null>("set_monitoring", { enabled });
 
 export const getMonitoring = () => invoke<boolean>("get_monitoring");
+
+/** False when ⌘⇧V could not be registered at launch. */
+export const getShortcutRegistered = () => invoke<boolean>("get_shortcut_registered");
 
 export const listPinboards = () => invoke<Pinboard[]>("list_pinboards");
 
@@ -65,6 +69,9 @@ export const onClipsChanged = (handler: () => void): Promise<UnlistenFn> =>
 
 export const onPanelShown = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.panelShown, () => handler());
+
+export const onMonitoringChanged = (handler: (enabled: boolean) => void): Promise<UnlistenFn> =>
+  listen<boolean>(EVENTS.monitoringChanged, (e) => handler(e.payload));
 
 export const onPinboardsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.pinboardsChanged, () => handler());

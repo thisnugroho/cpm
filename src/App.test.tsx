@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -12,6 +12,11 @@ const createPinboard = vi.fn<(name: string, color: string) => Promise<Pinboard>>
 const deletePinboard = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
 const moveToPinboard = vi.fn<(clipId: number, boardId: number) => Promise<null>>(() => Promise.resolve(null));
 const deleteClip = vi.fn<(id: number) => Promise<null>>(() => Promise.resolve(null));
+const setMonitoring = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
+const clearHistory = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+let monitoringOn = true;
+let shortcutOk = true;
+let monitoringChanged: ((on: boolean) => void) | undefined;
 let panelShown: (() => void) | undefined;
 
 const board: Pinboard = { id: 7, name: "Link penting", color: "red", position: 0, createdAt: 0 };
@@ -46,6 +51,14 @@ vi.mock("./lib/ipc", async (importOriginal) => {
     deletePinboard: (id: number) => deletePinboard(id),
     deleteClip: (id: number) => deleteClip(id),
     moveToPinboard: (clipId: number, boardId: number) => moveToPinboard(clipId, boardId),
+    getMonitoring: () => Promise.resolve(monitoringOn),
+    setMonitoring: (on: boolean) => setMonitoring(on),
+    onMonitoringChanged: (handler: (on: boolean) => void) => {
+      monitoringChanged = handler;
+      return Promise.resolve(() => {});
+    },
+    getShortcutRegistered: () => Promise.resolve(shortcutOk),
+    clearHistory: () => clearHistory(),
     copyClip: (id: number, paste?: boolean) => copyClip(id, paste),
     hidePanel: () => hidePanel(),
     onClipsChanged: () => Promise.resolve(() => {}),
@@ -262,5 +275,55 @@ describe("App collections", () => {
     await userEvent.keyboard("Baru");
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(addToPinboard).toHaveBeenCalledWith(1, 9));
+  });
+});
+
+describe("App menu and status", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    monitoringOn = true;
+    shortcutOk = true;
+    getClips.mockImplementation((p) => Promise.resolve(p.pinboardId ? [] : clips));
+  });
+
+  it("pauses recording from the … menu and shows the paused banner", async () => {
+    await renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Jeda perekaman" }));
+    expect(setMonitoring).toHaveBeenCalledWith(false);
+
+    // The backend confirms through monitoring://changed, as it does for the menu bar item.
+    act(() => monitoringChanged?.(false));
+    expect(screen.getByText("Perekaman dijeda")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Lanjutkan" }));
+    expect(setMonitoring).toHaveBeenLastCalledWith(true);
+  });
+
+  it("shows the paused banner when the app opens paused", async () => {
+    monitoringOn = false;
+    await renderApp();
+    expect(await screen.findByText("Perekaman dijeda")).toBeInTheDocument();
+  });
+
+  it("clears history only after confirming", async () => {
+    await renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Hapus semua riwayat…" }));
+
+    expect(screen.getByRole("alertdialog", { name: "Hapus semua riwayat?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Batal" })).toHaveFocus();
+    expect(clearHistory).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Hapus" }));
+    expect(clearHistory).toHaveBeenCalledOnce();
+  });
+
+  it("says so when ⌘⇧V could not be registered", async () => {
+    shortcutOk = false;
+    await renderApp();
+    expect(await screen.findByRole("alert")).toHaveTextContent("⌘⇧V tidak bisa dipakai");
   });
 });

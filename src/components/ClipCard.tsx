@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { Clip, ClipKind } from "../lib/types";
 import { strings } from "../lib/strings";
 import { relativeTime } from "../lib/time";
@@ -21,6 +21,11 @@ interface ClipCardProps {
   dragging: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
+  /** Number of cards in the whole list, which can be larger than what is rendered. */
+  total: number;
+  /** Off when the virtualized strip scrolls itself. */
+  autoScroll?: boolean;
+  style?: CSSProperties;
 }
 
 /** Drag payload type: only CPM's own drop targets accept it, so dropping in another app does nothing. */
@@ -76,12 +81,15 @@ export function ClipCard({
   dragging,
   onDragStart,
   onDragEnd,
+  total,
+  autoScroll = true,
+  style,
 }: ClipCardProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [selected]);
+    if (selected && autoScroll) ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selected, autoScroll]);
 
   return (
     <div
@@ -89,6 +97,9 @@ export function ClipCard({
       id={cardDomId(clip.id)}
       role="option"
       aria-selected={selected}
+      aria-posinset={position}
+      aria-setsize={total}
+      style={style}
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       onDoubleClick={(e) => onActivate(!e.altKey)}

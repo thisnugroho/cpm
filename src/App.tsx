@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardForm, ConfirmDeleteBoard } from "./components/BoardDialogs";
+import { ConfirmDialog } from "./components/Dialog";
 import { cardDomId } from "./components/ClipCard";
 import { ClipStrip } from "./components/ClipStrip";
 import { Menu, type MenuItem } from "./components/Menu";
 import { TopBar, type Notice } from "./components/TopBar";
 import { useClips } from "./hooks/useClips";
+import { useMonitoring } from "./hooks/useMonitoring";
 import { usePinboards } from "./hooks/usePinboards";
 import {
   addToPinboard,
+  clearHistory,
   copyClip,
   createPinboard,
   deleteClip,
   deletePinboard,
   errorMessage,
+  getShortcutRegistered,
   hidePanel,
   moveToPinboard,
   onPanelShown,
@@ -25,7 +29,9 @@ type Overlay =
   | { kind: "cardMenu"; clipId: number; x: number; y: number; saveOnly: boolean }
   | { kind: "boardMenu"; board: Pinboard; x: number; y: number }
   | { kind: "boardForm"; board?: Pinboard; saveClipId?: number }
-  | { kind: "confirmDelete"; board: Pinboard };
+  | { kind: "confirmDelete"; board: Pinboard }
+  | { kind: "moreMenu"; x: number; y: number }
+  | { kind: "confirmClear" };
 
 const NOTICE_MS = 3000;
 
@@ -54,6 +60,13 @@ export default function App() {
   }, [notice]);
 
   const fail = useCallback((err: unknown) => setNotice({ text: errorMessage(err), tone: "error" }), []);
+  const showError = useCallback((text: string) => setNotice({ text, tone: "error" }), []);
+  const monitoring = useMonitoring(showError);
+  const [shortcutOk, setShortcutOk] = useState(true);
+
+  useEffect(() => {
+    getShortcutRegistered().then(setShortcutOk, () => setShortcutOk(true));
+  }, []);
 
   const activate = useCallback(
     (id: number, paste = true) => {
@@ -154,6 +167,15 @@ export default function App() {
     const board = boards.find((b) => b.id === activeBoard);
     if (board) items.push(...boardMenuItems(board));
     return items;
+  }
+
+  function moreMenuItems(): MenuItem[] {
+    return [
+      monitoring.enabled
+        ? { label: strings.pauseRecording, onSelect: () => monitoring.setEnabled(false) }
+        : { label: strings.resumeRecording, onSelect: () => monitoring.setEnabled(true) },
+      { label: strings.clearHistory, danger: true, onSelect: () => setOverlay({ kind: "confirmClear" }) },
+    ];
   }
 
   function boardMenuItems(board: Pinboard): MenuItem[] {
@@ -270,7 +292,10 @@ export default function App() {
         onTabChange={switchTab}
         onBoardMenu={(board, x, y) => setOverlay({ kind: "boardMenu", board, x, y })}
         onCreateBoard={() => setOverlay({ kind: "boardForm" })}
-        notice={notice}
+        notice={notice ?? (shortcutOk ? null : { text: strings.shortcutFailed, tone: "error" })}
+        paused={!monitoring.enabled}
+        onResume={() => monitoring.setEnabled(true)}
+        onMoreMenu={(x, y) => setOverlay({ kind: "moreMenu", x, y })}
         dragging={draggingId !== null}
         onDropOnBoard={dropOnBoard}
         onDropOnNew={dropOnNew}
@@ -304,6 +329,27 @@ export default function App() {
           items={boardMenuItems(overlay.board)}
           x={overlay.x}
           y={overlay.y}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "moreMenu" && (
+        <Menu
+          label={strings.moreMenu}
+          items={moreMenuItems()}
+          x={overlay.x}
+          y={overlay.y}
+          align="end"
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "confirmClear" && (
+        <ConfirmDialog
+          title={strings.clearHistoryTitle}
+          body={strings.clearHistoryBody}
+          confirmLabel={strings.delete}
+          onConfirm={() => {
+            clearHistory().catch(fail);
+          }}
           onClose={() => setOverlay(null)}
         />
       )}

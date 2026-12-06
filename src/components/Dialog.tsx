@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { strings } from "../lib/strings";
 
 interface DialogProps {
   title: string;
@@ -87,5 +88,34 @@ export function DialogButton({ children, onClick, type = "button", variant = "pl
     >
       {children}
     </button>
+  );
+}
+
+interface ConfirmDialogProps {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/** Destructive confirmation. Focus starts on "Batal" so Enter never deletes by accident. */
+export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose }: ConfirmDialogProps) {
+  return (
+    <Dialog title={title} role="alertdialog" onClose={onClose}>
+      <p className="mb-4 text-text-secondary">{body}</p>
+      <div className="flex justify-end gap-2">
+        <DialogButton onClick={onClose}>{strings.cancel}</DialogButton>
+        <DialogButton
+          variant="danger"
+          onClick={() => {
+            onClose();
+            onConfirm();
+          }}
+        >
+          {confirmLabel}
+        </DialogButton>
+      </div>
+    </Dialog>
   );
 }

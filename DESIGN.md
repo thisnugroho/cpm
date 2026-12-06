@@ -152,6 +152,13 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 - Klik kanan tab koleksi membuka menu: "Ganti nama dan warna…", "Hapus koleksi…".
 - Bilah tab bisa digeser horizontal bila koleksi banyak; kolom cari tidak ikut bergeser.
 
+### Menu `…` dan status
+- Tombol `…` di kanan bilah atas membuka menu: "Jeda perekaman" / "Lanjutkan perekaman", lalu "Hapus semua riwayat…" (`danger-text`,
+  dengan konfirmasi; item koleksi tetap).
+- Saat dijeda: di kiri bilah atas, teks "Perekaman dijeda" (`text-meta`, `text-secondary-on-panel`) + tombol kecil "Lanjutkan" (24 px).
+- Pesan singkat dan galat tinggal di kanan bilah atas, sebelum `…`. Bila ⌘⇧V gagal didaftarkan, pesannya menetap di sana:
+  "⌘⇧V tidak bisa dipakai. Buka CPM dari ikon menu bar."
+
 ### Seret ke koleksi
 - Kartu bisa diseret ke tab koleksi atau ke tombol `+`. Dari riwayat, kartu disalin ke koleksi (riwayat tetap); dari koleksi lain, kartu dipindah.
   Lepas di `+` membuka dialog koleksi baru lalu menyimpan kartu ke sana.

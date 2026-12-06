@@ -23,6 +23,10 @@ use crate::db::Db;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Registered first, as the plugin requires. A second launch only opens the running panel.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            panel::show(app);
+        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -71,9 +75,14 @@ pub fn run() {
             panel::init(app.handle())?;
             tray::init(app)?;
             let toggle = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::KeyV);
-            if let Err(e) = app.global_shortcut().register(toggle) {
-                log::error!("register ⌘⇧V: {e}");
-            }
+            let registered = match app.global_shortcut().register(toggle) {
+                Ok(()) => true,
+                Err(e) => {
+                    log::error!("register ⌘⇧V: {e}");
+                    false
+                }
+            };
+            app.manage(commands::ShortcutStatus { registered });
             // Show once at launch so starting CPM visibly does something.
             panel::show(app.handle());
             Ok(())
@@ -86,6 +95,7 @@ pub fn run() {
             commands::clear_history,
             commands::set_monitoring,
             commands::get_monitoring,
+            commands::get_shortcut_registered,
             commands::list_pinboards,
             commands::create_pinboard,
             commands::update_pinboard,

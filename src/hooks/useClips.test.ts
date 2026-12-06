@@ -48,13 +48,13 @@ describe("useClips", () => {
     const { result } = renderHook(() => useClips(""));
     expect(result.current.state.status).toBe("loading");
     await waitFor(() => expect(result.current.state).toEqual({ status: "ready", clips: [clip(1, "a")] }));
-    expect(getClips).toHaveBeenCalledWith({ query: undefined, pinboardId: undefined });
+    expect(getClips).toHaveBeenCalledWith({ query: undefined, pinboardId: undefined, limit: 1000 });
   });
 
   it("passes query and pinboard", async () => {
     getClips.mockResolvedValue([]);
     renderHook(() => useClips("resi", 3));
-    await waitFor(() => expect(getClips).toHaveBeenCalledWith({ query: "resi", pinboardId: 3 }));
+    await waitFor(() => expect(getClips).toHaveBeenCalledWith({ query: "resi", pinboardId: 3, limit: 1000 }));
   });
 
   it("reloads on clips://changed and unlistens on unmount", async () => {

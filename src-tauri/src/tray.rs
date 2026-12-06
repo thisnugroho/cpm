@@ -2,7 +2,7 @@
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, Manager};
+use tauri::{App, AppHandle, Emitter, Manager, Wry};
 
 use crate::commands::AppState;
 use crate::panel;
@@ -10,6 +10,27 @@ use crate::panel;
 const OPEN: &str = "open";
 const PAUSE: &str = "pause";
 const QUIT: &str = "quit";
+
+pub const EVENT_MONITORING_CHANGED: &str = "monitoring://changed";
+
+/// Keeps the pause item so the panel and the menu bar always show the same state.
+struct TrayState {
+    pause: CheckMenuItem<Wry>,
+}
+
+/// Pause or resume recording from anywhere, and tell the menu bar item and the panel.
+pub fn set_monitoring(app: &AppHandle, enabled: bool) {
+    app.state::<AppState>().monitor.set_enabled(enabled);
+    log::info!("monitoring enabled={enabled}");
+    if let Some(tray) = app.try_state::<TrayState>()
+        && let Err(e) = tray.pause.set_checked(!enabled)
+    {
+        log::warn!("tray pause item: {e}");
+    }
+    if let Err(e) = app.emit(EVENT_MONITORING_CHANGED, enabled) {
+        log::warn!("emit {EVENT_MONITORING_CHANGED}: {e}");
+    }
+}
 
 pub fn init(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, OPEN, "Buka CPM", true, Some("CmdOrCtrl+Shift+V"))?;
@@ -27,12 +48,8 @@ pub fn init(app: &App) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             OPEN => panel::show(app),
             PAUSE => {
-                let state = app.state::<AppState>();
-                let enable = !state.monitor.is_enabled();
-                state.monitor.set_enabled(enable);
-                if let Err(e) = pause.set_checked(!enable) {
-                    log::warn!("tray pause item: {e}");
-                }
+                let enable = !app.state::<AppState>().monitor.is_enabled();
+                set_monitoring(app, enable);
             }
             QUIT => app.exit(0),
             _ => {}
@@ -41,5 +58,6 @@ pub fn init(app: &App) -> tauri::Result<()> {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
+    app.manage(TrayState { pause });
     Ok(())
 }
