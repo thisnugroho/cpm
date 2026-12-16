@@ -10,10 +10,14 @@ use crate::panel;
 const OPEN: &str = "open";
 const PAUSE: &str = "pause";
 const SETTINGS: &str = "settings";
+const UPDATE: &str = "update";
 const QUIT: &str = "quit";
 
 /// Asks the panel to open its settings dialog.
 pub const EVENT_SETTINGS_OPEN: &str = "settings://open";
+
+/// Asks the panel to open the update dialog.
+pub const EVENT_UPDATE_OPEN: &str = "update://open";
 
 pub const EVENT_MONITORING_CHANGED: &str = "monitoring://changed";
 
@@ -41,6 +45,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, OPEN, "Open CPM", true, None::<&str>)?;
     let pause = CheckMenuItem::with_id(app, PAUSE, "Pause Recording", true, false, None::<&str>)?;
     let settings = MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, UPDATE, "Check for Updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, "Quit CPM", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -48,6 +53,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
             &open,
             &pause,
             &settings,
+            &update,
             &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
@@ -63,6 +69,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             OPEN => panel::show(app),
             SETTINGS => panel::show_then(app, Some(EVENT_SETTINGS_OPEN)),
+            UPDATE => panel::show_then(app, Some(EVENT_UPDATE_OPEN)),
             PAUSE => {
                 let enable = !app.state::<AppState>().monitor.is_enabled();
                 set_monitoring(app, enable);

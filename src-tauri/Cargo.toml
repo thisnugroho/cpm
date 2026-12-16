@@ -1,6 +1,6 @@
 [package]
 name = "cpm"
-version = "0.1.0"
+version = "0.2.0"
 description = "CPM: clipboard manager for macOS"
 edition = "2024"
 rust-version = "1.85"
@@ -27,6 +27,9 @@ tauri-plugin-log = "2.9.2"
 tauri-plugin-global-shortcut = "2.3.2"
 tauri-plugin-single-instance = "2.4.5"
 image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+semver = "1"
 
 # https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

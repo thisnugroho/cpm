@@ -1,29 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
-import { getSettings, setShortcut } from "../lib/ipc";
+import { getSettings, setShortcut, setStartAtLogin } from "../lib/ipc";
 import type { Settings } from "../lib/types";
 
-const FALLBACK: Settings = { shortcut: "Super+Shift+KeyV", shortcutRegistered: true };
+const FALLBACK: Settings = { shortcut: "Super+Shift+KeyV", shortcutRegistered: true, startAtLogin: false, version: "" };
 
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(FALLBACK);
 
-  useEffect(() => {
-    let active = true;
-    getSettings().then(
-      (s) => {
-        if (active) setSettings(s);
-      },
-      () => {},
-    );
-    return () => {
-      active = false;
-    };
+  const refresh = useCallback(() => {
+    getSettings().then(setSettings, () => {});
   }, []);
+
+  useEffect(refresh, [refresh]);
 
   /** Rejects with the backend message; the previous shortcut stays in place. */
   const changeShortcut = useCallback(async (accelerator: string) => {
     setSettings(await setShortcut(accelerator));
   }, []);
 
-  return { settings, changeShortcut };
+  /** Rejects with the backend message; the setting stays as it was. */
+  const changeStartAtLogin = useCallback(async (enabled: boolean) => {
+    setSettings(await setStartAtLogin(enabled));
+  }, []);
+
+  return { settings, refresh, changeShortcut, changeStartAtLogin };
 }

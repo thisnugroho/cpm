@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import type { Clip, Pinboard } from "./lib/types";
+import type { Clip, Pinboard, Release, Settings, UpdateStatus } from "./lib/types";
 
 const copyClip = vi.fn<(id: number, paste?: boolean) => Promise<null>>(() => Promise.resolve(null));
 const hidePanel = vi.fn(() => Promise.resolve(null));
@@ -16,7 +16,16 @@ const setMonitoring = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolv
 const clearHistory = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
 const setPanelExpanded = vi.fn<(on: boolean) => Promise<null>>(() => Promise.resolve(null));
 const setClipTitle = vi.fn<(id: number, title: string | null) => Promise<null>>(() => Promise.resolve(null));
-const setShortcut = vi.fn<(s: string) => Promise<{ shortcut: string; shortcutRegistered: boolean }>>();
+const setShortcut = vi.fn<(s: string) => Promise<Settings>>();
+const setStartAtLogin = vi.fn<(on: boolean) => Promise<Settings>>();
+let startAtLogin = false;
+const checkForUpdates = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+const installUpdate = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+const dismissWhatsNew = vi.fn<() => Promise<null>>(() => Promise.resolve(null));
+let updateStatus: UpdateStatus = { status: "idle" };
+let updateChanged: ((s: UpdateStatus) => void) | undefined;
+let updateOpen: (() => void) | undefined;
+let whatsNew: Release[] = [];
 let settingsOpen: (() => void) | undefined;
 let monitoringOn = true;
 let shortcutOk = true;
@@ -63,10 +72,24 @@ vi.mock("./lib/ipc", async (importOriginal) => {
       monitoringChanged = handler;
       return Promise.resolve(() => {});
     },
-    getSettings: () => Promise.resolve({ shortcut: "Super+Shift+KeyV", shortcutRegistered: shortcutOk }),
+    getSettings: () => Promise.resolve({ shortcut: "Super+Shift+KeyV", shortcutRegistered: shortcutOk, startAtLogin, version: "0.2.0" }),
+    setStartAtLogin: (on: boolean) => setStartAtLogin(on),
     setShortcut: (shortcut: string) => setShortcut(shortcut),
     onSettingsOpen: (handler: () => void) => {
       settingsOpen = handler;
+      return Promise.resolve(() => {});
+    },
+    getUpdateStatus: () => Promise.resolve(updateStatus),
+    checkForUpdates: () => checkForUpdates(),
+    installUpdate: () => installUpdate(),
+    getWhatsNew: () => Promise.resolve(whatsNew),
+    dismissWhatsNew: () => dismissWhatsNew(),
+    onUpdateChanged: (handler: (s: UpdateStatus) => void) => {
+      updateChanged = handler;
+      return Promise.resolve(() => {});
+    },
+    onUpdateOpen: (handler: () => void) => {
+      updateOpen = handler;
       return Promise.resolve(() => {});
     },
     clearHistory: () => clearHistory(),
@@ -416,6 +439,7 @@ describe("Settings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shortcutOk = true;
+    startAtLogin = false;
     getClips.mockImplementation(() => Promise.resolve(clips));
   });
 
@@ -425,9 +449,8 @@ describe("Settings", () => {
     return screen.getByRole("dialog", { name: "Settings" });
   }
 
-  it("opens with ⌘, and from the menu bar event, showing backup as coming soon", async () => {
-    const dialog = await openSettings();
-    expect(dialog).toHaveTextContent("Coming soon");
+  it("opens with ⌘, and from the menu bar event, and Done closes it", async () => {
+    await openSettings();
     expect(screen.getByRole("button", { name: /Shortcut to open the panel: ⇧⌘V/ })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -437,11 +460,40 @@ describe("Settings", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
   });
 
+  it("turns start at login on from the keyboard", async () => {
+    setStartAtLogin.mockResolvedValue({ shortcut: "Super+Shift+KeyV", shortcutRegistered: true, startAtLogin: true, version: "0.2.0" });
+    await openSettings();
+    const toggle = screen.getByRole("switch", { name: "Start at login" });
+    expect(toggle).toHaveFocus();
+    expect(toggle).not.toBeChecked();
+
+    await userEvent.keyboard(" ");
+    expect(setStartAtLogin).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it("reads start at login again each time Settings opens", async () => {
+    await renderApp();
+    startAtLogin = true;
+    act(() => settingsOpen?.());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Start at login" })).toBeChecked());
+  });
+
+  it("keeps the switch off and says why when start at login fails", async () => {
+    setStartAtLogin.mockRejectedValue("Move CPM to the Applications folder, then try again.");
+    await openSettings();
+    const toggle = screen.getByRole("switch", { name: "Start at login" });
+    await userEvent.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Move CPM to the Applications folder");
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription("Move CPM to the Applications folder, then try again.");
+  });
+
   it("records a new shortcut and saves it", async () => {
-    setShortcut.mockResolvedValue({ shortcut: "Alt+Super+KeyC", shortcutRegistered: true });
+    setShortcut.mockResolvedValue({ shortcut: "Alt+Super+KeyC", shortcutRegistered: true, startAtLogin: false, version: "0.2.0" });
     await openSettings();
     await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
-    expect(screen.getByRole("button", { name: "Press the new shortcut…" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Press keys…" })).toBeInTheDocument();
 
     await userEvent.keyboard("{Alt>}{Meta>}c{/Meta}{/Alt}");
     expect(setShortcut).toHaveBeenCalledWith("Alt+Super+KeyC");
@@ -458,15 +510,81 @@ describe("Settings", () => {
   });
 
   it("shows the backend reason when the shortcut is taken, and Esc while recording only cancels", async () => {
-    setShortcut.mockRejectedValue("This shortcut is already used by the system or another app.");
+    setShortcut.mockRejectedValue("This shortcut is already in use.");
     const dialog = await openSettings();
     await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
     await userEvent.keyboard("{Meta>}{Shift>}v{/Shift}{/Meta}");
-    expect(await screen.findByRole("alert")).toHaveTextContent("already used");
+    expect(await screen.findByRole("alert")).toHaveTextContent("already in use");
 
     await userEvent.click(screen.getByRole("button", { name: /Shortcut to open the panel/ }));
     await userEvent.keyboard("{Escape}");
     expect(dialog).toBeInTheDocument();
     expect(hidePanel).not.toHaveBeenCalled();
+  });
+});
+
+describe("Updates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    updateStatus = { status: "idle" };
+    whatsNew = [];
+    getClips.mockImplementation(() => Promise.resolve(clips));
+  });
+
+  it("never checks on its own", async () => {
+    await renderApp();
+    act(() => panelShown?.());
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    expect(checkForUpdates).not.toHaveBeenCalled();
+  });
+
+  it("checks from Settings, shows the notes, then installs", async () => {
+    await renderApp();
+    await userEvent.keyboard("{Meta>},{/Meta}");
+    await userEvent.click(screen.getByRole("button", { name: "Check for Updates" }));
+    expect(checkForUpdates).toHaveBeenCalledOnce();
+
+    act(() => updateChanged?.({ status: "available", version: "0.3.0", notes: "### New\n- Faster search" }));
+    const dialog = screen.getByRole("dialog", { name: "CPM 0.3.0 is available" });
+    expect(within(dialog).getByRole("heading", { name: "New" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("listitem")).toHaveTextContent("Faster search");
+    expect(screen.getByRole("button", { name: "Install and Restart" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(installUpdate).toHaveBeenCalledOnce();
+
+    act(() => updateChanged?.({ status: "downloading", version: "0.3.0", percent: 40 }));
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
+  });
+
+  it("opens from the menu bar and offers another try after an error", async () => {
+    await renderApp();
+    act(() => updateOpen?.());
+    act(() => updateChanged?.({ status: "error", message: "CPM couldn’t reach GitHub." }));
+    expect(screen.getByRole("alert")).toHaveTextContent("couldn’t reach GitHub");
+    await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    expect(checkForUpdates).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a running download again when the panel reopens", async () => {
+    await renderApp();
+    updateStatus = { status: "downloading", version: "0.3.0", percent: 10 };
+    act(() => updateChanged?.(updateStatus));
+    act(() => panelShown?.());
+    expect(await screen.findByRole("dialog", { name: "Downloading CPM 0.3.0" })).toBeInTheDocument();
+  });
+
+  it("shows what is new after an update until it is closed", async () => {
+    whatsNew = [{ version: "0.2.0", date: "2026-12-16", notes: "### New\n- Start at login" }];
+    await renderApp();
+    expect(await screen.findByRole("dialog", { name: "What’s new in CPM 0.2.0" })).toHaveTextContent("Start at login");
+
+    // Losing focus hides the panel; the notes come back.
+    act(() => panelShown?.());
+    expect(await screen.findByRole("dialog", { name: "What’s new in CPM 0.2.0" })).toBeInTheDocument();
+    expect(dismissWhatsNew).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Escape}");
+    expect(dismissWhatsNew).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

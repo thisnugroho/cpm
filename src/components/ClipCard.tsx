@@ -88,9 +88,10 @@ function Body({ clip }: { clip: Clip }) {
     );
   }
   return (
-    <p className="line-clamp-7 flex-1 overflow-hidden px-3 pt-3 break-words whitespace-pre-wrap text-text-primary">
-      {text}
-    </p>
+    // The clamp sits on an inner element: stretched to fill the card, it would show part of line 8.
+    <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3">
+      <p className="line-clamp-7 break-words whitespace-pre-wrap text-text-primary">{text}</p>
+    </div>
   );
 }
 

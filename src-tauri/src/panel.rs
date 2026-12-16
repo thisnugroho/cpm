@@ -1,6 +1,7 @@
 //! The bottom panel: one window created at startup, then only shown and hidden.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -15,6 +16,8 @@ const HEIGHT: f64 = 300.0;
 #[derive(Default)]
 pub struct PanelState {
     previous_app: Mutex<Option<i32>>,
+    /// Stay visible without focus, see `set_pinned`.
+    pinned: AtomicBool,
 }
 
 fn window(app: &AppHandle) -> Option<WebviewWindow> {
@@ -31,11 +34,21 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     win.on_window_event(move |event| {
         // Clicking elsewhere already moved focus to another app; do not steal it back.
-        if let tauri::WindowEvent::Focused(false) = event {
+        if let tauri::WindowEvent::Focused(false) = event
+            && !handle.state::<PanelState>().pinned.load(Ordering::Relaxed)
+        {
             hide(&handle, false);
         }
     });
     Ok(())
+}
+
+/// Keep the panel open when it has no focus. macOS does not focus an app that restarts itself,
+/// so without this the release notes would vanish right after an update. Any explicit hide unpins.
+pub fn set_pinned(app: &AppHandle, pinned: bool) {
+    app.state::<PanelState>()
+        .pinned
+        .store(pinned, Ordering::Relaxed);
 }
 
 pub fn toggle(app: &AppHandle) {
@@ -77,6 +90,7 @@ pub fn show_then(app: &AppHandle, then: Option<&'static str>) {
 
 /// `restore_focus` reactivates the app that was in front before the panel opened.
 pub fn hide(app: &AppHandle, restore_focus: bool) {
+    set_pinned(app, false);
     let handle = app.clone();
     let result = app.run_on_main_thread(move || {
         let Some(win) = window(&handle) else { return };

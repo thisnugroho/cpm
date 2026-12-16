@@ -109,9 +109,7 @@ pub fn change(app: &AppHandle, accelerator: &str) -> Result<Current, AppError> {
         {
             log::error!("restore shortcut {}: {e}", old.accelerator);
         }
-        return Err(AppError::Invalid(
-            "This shortcut is already used by the system or another app.".into(),
-        ));
+        return Err(AppError::Invalid("This shortcut is already in use.".into()));
     }
 
     {

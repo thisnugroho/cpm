@@ -1,7 +1,7 @@
 // The only module that talks to the Rust backend. Contract: AGENTS.md §5.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { Clip, Pinboard, PinboardColor, Settings } from "./types";
+import type { Clip, Pinboard, PinboardColor, Release, Settings, UpdateStatus } from "./types";
 
 export const EVENTS = {
   clipsChanged: "clips://changed",
@@ -9,6 +9,8 @@ export const EVENTS = {
   panelShown: "panel://shown",
   monitoringChanged: "monitoring://changed",
   settingsOpen: "settings://open",
+  updateOpen: "update://open",
+  updateChanged: "update://changed",
 } as const;
 
 export interface GetClipsParams {
@@ -64,6 +66,22 @@ export const getSettings = () => invoke<Settings>("get_settings");
 /** Replace the panel shortcut. Rejects (and keeps the old one) if the combination is taken or invalid. */
 export const setShortcut = (shortcut: string) => invoke<Settings>("set_shortcut", { shortcut });
 
+/** Rejects when CPM is not running from an installed app bundle (a .dmg or a dev build). */
+export const setStartAtLogin = (enabled: boolean) => invoke<Settings>("set_start_at_login", { enabled });
+
+export const getUpdateStatus = () => invoke<UpdateStatus>("get_update_status");
+
+/** Contacts GitHub. The result arrives through `onUpdateChanged`. */
+export const checkForUpdates = () => invoke<null>("check_for_updates");
+
+/** Download the update that was found, install it, and restart CPM. */
+export const installUpdate = () => invoke<null>("install_update");
+
+/** Release notes since the last version the user has seen, newest first. */
+export const getWhatsNew = () => invoke<Release[]>("get_whats_new");
+
+export const dismissWhatsNew = () => invoke<null>("dismiss_whats_new");
+
 export const listPinboards = () => invoke<Pinboard[]>("list_pinboards");
 
 export const createPinboard = (name: string, color: PinboardColor) =>
@@ -100,6 +118,13 @@ export const onMonitoringChanged = (handler: (enabled: boolean) => void): Promis
 /** The menu bar asked for the settings dialog; it arrives right after `panel://shown`. */
 export const onSettingsOpen = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.settingsOpen, () => handler());
+
+/** The menu bar asked for the update dialog; it arrives right after `panel://shown`. */
+export const onUpdateOpen = (handler: () => void): Promise<UnlistenFn> =>
+  listen(EVENTS.updateOpen, () => handler());
+
+export const onUpdateChanged = (handler: (status: UpdateStatus) => void): Promise<UnlistenFn> =>
+  listen<UpdateStatus>(EVENTS.updateChanged, (e) => handler(e.payload));
 
 export const onPinboardsChanged = (handler: () => void): Promise<UnlistenFn> =>
   listen(EVENTS.pinboardsChanged, () => handler());

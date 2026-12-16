@@ -13,7 +13,7 @@ use crate::error::AppError;
 use crate::images::ImageStore;
 use crate::models::{Clip, ClipKind, Pinboard, Settings};
 use crate::shortcut::{self, ShortcutState};
-use crate::{panel, paste, tray};
+use crate::{autostart, changelog, panel, paste, tray, update};
 
 pub const EVENT_CLIPS_CHANGED: &str = "clips://changed";
 pub const EVENT_PINBOARDS_CHANGED: &str = "pinboards://changed";
@@ -177,22 +177,66 @@ pub async fn get_monitoring(state: State<'_, AppState>) -> Result<bool, AppError
     Ok(state.monitor.is_enabled())
 }
 
-fn settings_from(current: shortcut::Current) -> Settings {
+fn settings_from(app: &AppHandle, current: shortcut::Current) -> Settings {
     Settings {
         shortcut: current.accelerator,
         shortcut_registered: current.registered,
+        start_at_login: autostart::is_enabled(app),
+        version: app.package_info().version.to_string(),
     }
 }
 
 #[tauri::command]
-pub async fn get_settings(state: State<'_, ShortcutState>) -> Result<Settings, AppError> {
-    Ok(settings_from(state.current()))
+pub async fn get_settings(
+    app: AppHandle,
+    state: State<'_, ShortcutState>,
+) -> Result<Settings, AppError> {
+    Ok(settings_from(&app, state.current()))
 }
 
 /// Replace the panel shortcut. On failure the previous shortcut stays active.
 #[tauri::command]
 pub async fn set_shortcut(app: AppHandle, shortcut: String) -> Result<Settings, AppError> {
-    shortcut::change(&app, &shortcut).map(settings_from)
+    shortcut::change(&app, &shortcut).map(|current| settings_from(&app, current))
+}
+
+#[tauri::command]
+pub async fn set_start_at_login(
+    app: AppHandle,
+    state: State<'_, ShortcutState>,
+    enabled: bool,
+) -> Result<Settings, AppError> {
+    autostart::set(&app, enabled)?;
+    Ok(settings_from(&app, state.current()))
+}
+
+#[tauri::command]
+pub async fn get_update_status(app: AppHandle) -> Result<update::UpdateStatus, AppError> {
+    Ok(update::status(&app))
+}
+
+/// Progress and the result arrive as `update://changed`.
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<(), AppError> {
+    update::check(app).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), AppError> {
+    update::install(app).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_whats_new(app: AppHandle) -> Result<Vec<changelog::Release>, AppError> {
+    changelog::unseen(&app)
+}
+
+#[tauri::command]
+pub async fn dismiss_whats_new(app: AppHandle) -> Result<(), AppError> {
+    panel::set_pinned(&app, false);
+    changelog::mark_seen(&app)
 }
 
 #[tauri::command]

@@ -78,4 +78,7 @@ pub struct Settings {
     /// `global-hotkey` string, e.g. `Super+Shift+KeyV`.
     pub shortcut: String,
     pub shortcut_registered: bool,
+    pub start_at_login: bool,
+    /// Version of the running app.
+    pub version: String,
 }

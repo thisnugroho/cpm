@@ -1,3 +1,5 @@
+mod autostart;
+mod changelog;
 mod clipboard;
 mod commands;
 mod db;
@@ -8,6 +10,7 @@ mod panel;
 mod paste;
 mod shortcut;
 mod tray;
+mod update;
 
 #[cfg(not(target_os = "macos"))]
 compile_error!("CPM v0.1 hanya mendukung macOS (PRD §16).");
@@ -47,6 +50,8 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(autostart::plugin())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol(IMAGE_SCHEME, |ctx, request, responder| {
             let images = ctx.app_handle().state::<AppState>().images.clone();
             let name = request.uri().path().trim_start_matches('/').to_owned();
@@ -59,7 +64,9 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let db = Arc::new(Db::open(&dir.join("cpm.db"))?);
+            let db_path = dir.join("cpm.db");
+            let had_data = db_path.exists();
+            let db = Arc::new(Db::open(&db_path)?);
             let monitor = Arc::new(Monitor::default());
             let pasteboard: Arc<dyn Pasteboard> = Arc::new(SystemPasteboard);
             let config = Config::default();
@@ -87,12 +94,20 @@ pub fn run() {
                 config,
             });
             app.manage(panel::PanelState::default());
+            app.manage(update::UpdateState::default());
 
             panel::init(app.handle())?;
             tray::init(app)?;
             shortcut::init(app.handle());
-            // Show once at launch so starting CPM visibly does something.
-            panel::show(app.handle());
+            autostart::init(app.handle());
+            changelog::init(app.handle(), had_data)?;
+            // Show once at launch so starting CPM visibly does something; stay quiet at login.
+            // Restarting after an update keeps the login flag, so unseen notes also open the panel.
+            let whats_new = changelog::unseen(app.handle()).is_ok_and(|r| !r.is_empty());
+            panel::set_pinned(app.handle(), whats_new);
+            if !autostart::launched_at_login() || whats_new {
+                panel::show(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -107,6 +122,12 @@ pub fn run() {
             commands::get_monitoring,
             commands::get_settings,
             commands::set_shortcut,
+            commands::set_start_at_login,
+            commands::get_update_status,
+            commands::check_for_updates,
+            commands::install_update,
+            commands::get_whats_new,
+            commands::dismiss_whats_new,
             commands::list_pinboards,
             commands::create_pinboard,
             commands::update_pinboard,

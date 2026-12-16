@@ -10,7 +10,10 @@ import { TopBar, type Notice } from "./components/TopBar";
 import { useClips } from "./hooks/useClips";
 import { useMonitoring } from "./hooks/useMonitoring";
 import { useSettings } from "./hooks/useSettings";
+import { useUpdate } from "./hooks/useUpdate";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { UpdateDialog } from "./components/UpdateDialog";
+import { WhatsNewDialog } from "./components/WhatsNewDialog";
 import { formatShortcut } from "./lib/shortcut";
 import { usePinboards } from "./hooks/usePinboards";
 import {
@@ -20,16 +23,20 @@ import {
   createPinboard,
   deleteClip,
   deletePinboard,
+  dismissWhatsNew,
   errorMessage,
+  getUpdateStatus,
+  getWhatsNew,
   hidePanel,
   moveToPinboard,
   onPanelShown,
   onSettingsOpen,
+  onUpdateOpen,
   setClipTitle,
   updatePinboard,
 } from "./lib/ipc";
 import { strings } from "./lib/strings";
-import type { Clip, Pinboard, PinboardColor } from "./lib/types";
+import type { Clip, Pinboard, PinboardColor, Release } from "./lib/types";
 
 type Overlay =
   | { kind: "cardMenu"; clipId: number; x: number; y: number; saveOnly: boolean }
@@ -39,6 +46,8 @@ type Overlay =
   | { kind: "moreMenu"; x: number; y: number }
   | { kind: "confirmClear" }
   | { kind: "settings" }
+  | { kind: "update" }
+  | { kind: "whatsNew"; releases: Release[] }
   | { kind: "preview"; clip: Clip }
   | { kind: "titleForm"; clip: Clip };
 
@@ -71,7 +80,46 @@ export default function App() {
   const fail = useCallback((err: unknown) => setNotice({ text: errorMessage(err), tone: "error" }), []);
   const showError = useCallback((text: string) => setNotice({ text, tone: "error" }), []);
   const monitoring = useMonitoring(showError);
-  const { settings, changeShortcut } = useSettings();
+  const { settings, refresh: refreshSettings, changeShortcut, changeStartAtLogin } = useSettings();
+  const { update, check: checkUpdate, install: installUpdate } = useUpdate();
+
+  const openUpdate = useCallback(() => {
+    setOverlay({ kind: "update" });
+    checkUpdate();
+  }, [checkUpdate]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    void onUpdateOpen(openUpdate).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [openUpdate]);
+
+  /** Bring back what must not get lost when the panel hides: a running download, or unread notes. */
+  const restoreOverlay = useCallback(() => {
+    void Promise.all([getUpdateStatus(), getWhatsNew()]).then(
+      ([status, releases]) => {
+        const next: Overlay | null =
+          status.status === "downloading"
+            ? { kind: "update" }
+            : releases.length > 0
+              ? { kind: "whatsNew", releases }
+              : null;
+        if (next) setOverlay((current) => current ?? next);
+      },
+      () => {},
+    );
+  }, []);
+
+  // At launch the panel can be shown before this page listens for it.
+  useEffect(restoreOverlay, [restoreOverlay]);
+
   const shortcutLabel = formatShortcut(settings.shortcut);
 
   useEffect(() => {
@@ -86,6 +134,12 @@ export default function App() {
       unlisten?.();
     };
   }, []);
+
+  const settingsShown = overlay?.kind === "settings";
+  useEffect(() => {
+    // The login item can be removed outside CPM, so read it again each time.
+    if (settingsShown) refreshSettings();
+  }, [settingsShown, refreshSettings]);
 
   const activate = useCallback(
     (id: number, paste = true) => {
@@ -225,6 +279,7 @@ export default function App() {
       setOverlay(null);
       setNotice(null);
       searchRef.current?.blur();
+      restoreOverlay();
     }).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -233,7 +288,7 @@ export default function App() {
       cancelled = true;
       unlisten?.();
     };
-  }, []);
+  }, [restoreOverlay]);
 
   useEffect(() => {
     // Menus and dialogs handle their own keys.
@@ -409,7 +464,31 @@ export default function App() {
         />
       )}
       {overlay?.kind === "settings" && (
-        <SettingsDialog settings={settings} onShortcutChange={changeShortcut} onClose={() => setOverlay(null)} />
+        <SettingsDialog
+          settings={settings}
+          onShortcutChange={changeShortcut}
+          onStartAtLoginChange={changeStartAtLogin}
+          onCheckForUpdates={openUpdate}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "update" && (
+        <UpdateDialog
+          update={update}
+          version={settings.version}
+          onCheck={checkUpdate}
+          onInstall={installUpdate}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay?.kind === "whatsNew" && (
+        <WhatsNewDialog
+          releases={overlay.releases}
+          onClose={() => {
+            setOverlay(null);
+            dismissWhatsNew().catch(fail);
+          }}
+        />
       )}
       {overlay?.kind === "confirmClear" && (
         <ConfirmDialog

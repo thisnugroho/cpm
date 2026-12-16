@@ -37,6 +37,25 @@ export interface Settings {
   /** `global-hotkey` string, e.g. "Super+Shift+KeyV". */
   shortcut: string;
   shortcutRegistered: boolean;
+  startAtLogin: boolean;
+  /** Version of the running app. */
+  version: string;
+}
+
+/** Mirrors `update::UpdateStatus`. */
+export type UpdateStatus =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "upToDate" }
+  | { status: "available"; version: string; notes: string }
+  | { status: "downloading"; version: string; percent: number | null }
+  | { status: "error"; message: string };
+
+/** Mirrors `changelog::Release`. */
+export interface Release {
+  version: string;
+  date: string;
+  notes: string;
 }
 
 export type LoadState =

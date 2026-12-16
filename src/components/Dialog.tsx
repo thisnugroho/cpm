@@ -4,6 +4,8 @@ import { strings } from "../lib/strings";
 interface DialogProps {
   title: string;
   role?: "dialog" | "alertdialog";
+  /** `wide` is for settings rows (DESIGN.md §5). */
+  width?: "normal" | "wide";
   onClose: () => void;
   children: ReactNode;
 }
@@ -11,7 +13,7 @@ interface DialogProps {
 const FOCUSABLE = 'input:not([disabled]), button:not([disabled]), [tabindex="0"]';
 
 /** Modal card over the panel. Esc closes it without hiding the panel; Tab stays inside. */
-export function Dialog({ title, role = "dialog", onClose, children }: DialogProps) {
+export function Dialog({ title, role = "dialog", width = "normal", onClose, children }: DialogProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
 
@@ -54,7 +56,7 @@ export function Dialog({ title, role = "dialog", onClose, children }: DialogProp
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
-        className="w-80 rounded-[var(--radius-card)] border border-card-border bg-card-bg p-4 shadow-[var(--shadow-menu)]"
+        className={`${width === "wide" ? "w-[440px]" : "w-80"} rounded-[var(--radius-card)] border border-card-border bg-card-bg p-4 shadow-[var(--shadow-menu)]`}
       >
         <h2 id={titleId} className="mb-3 text-[13px] font-semibold leading-4 text-text-primary">
           {title}
@@ -71,9 +73,11 @@ interface ButtonProps {
   type?: "button" | "submit";
   variant?: "plain" | "primary" | "danger";
   disabled?: boolean;
+  /** Focused when the dialog opens. */
+  autoFocus?: boolean;
 }
 
-export function DialogButton({ children, onClick, type = "button", variant = "plain", disabled }: ButtonProps) {
+export function DialogButton({ children, onClick, type = "button", variant = "plain", disabled, autoFocus }: ButtonProps) {
   const look = {
     plain: "bg-control-hover text-text-primary hover:bg-control-active",
     primary: "bg-text-primary text-card-bg hover:opacity-90",
@@ -84,7 +88,8 @@ export function DialogButton({ children, onClick, type = "button", variant = "pl
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`h-7 rounded-[var(--radius-control)] px-3 font-medium transition-colors duration-100 disabled:opacity-50 ${look}`}
+      data-autofocus={autoFocus || undefined}
+      className={`h-7 shrink-0 whitespace-nowrap rounded-[var(--radius-control)] px-3 font-medium transition-colors duration-100 disabled:opacity-50 ${look}`}
     >
       {children}
     </button>

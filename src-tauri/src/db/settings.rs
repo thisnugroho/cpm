@@ -7,6 +7,9 @@ use crate::error::AppError;
 /// Global shortcut that toggles the panel, as a `global-hotkey` string such as `Super+Shift+KeyV`.
 pub const SHORTCUT: &str = "shortcut";
 
+/// Newest version whose release notes the user has closed.
+pub const SEEN_VERSION: &str = "seen_version";
+
 pub fn get(conn: &Connection, key: &str) -> Result<Option<String>, AppError> {
     Ok(conn
         .query_row(

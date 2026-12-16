@@ -1,7 +1,6 @@
 # DESIGN.md: CPM
 
 Arah visual CPM. Sumber token untuk semua UI; `AGENTS.md` §6 menjelaskan cara memakainya bersama antislop.
-Referensi tata letak: `docs/design/popup-reference.png` (struktur saja, bukan gaya).
 
 Dial: ENERGY 2 / RHYTHM 1 / MOTION 1
 
@@ -122,7 +121,7 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
 ## 4. Ruang & bentuk
 
 - **Skala spasi (px):** 4, 8, 12, 16, 24. Celah antarkartu 12; padding panel 16; padding dalam kartu 12.
-- **Radius:** panel 16, kartu 10, tab & tombol ikon 6, keycap 4. Tidak ada yang berbentuk pil. Radius mengecil dari wadah ke isi.
+- **Radius:** panel 16, kartu 10, tab & tombol ikon 6, keycap 4. Tidak ada yang berbentuk pil, kecuali sakelar di Pengaturan (§5). Radius mengecil dari wadah ke isi.
 - **Bayangan:** panel (bayangan jendela macOS), lalu menu dan dialog yang melayang di atas kartu (lihat §5). Kartu datar dengan garis tipis, karena kartu berada di bidang yang sama.
 - **Kaca/blur:** hanya panel (1 elemen). Kartu, tab, menu, dan dialog solid.
 
@@ -166,12 +165,31 @@ Tidak ada huruf kapital semua dengan tracking lebar. Ukuran 13 px mengikuti ukur
   "⌘⇧V tidak bisa dipakai. Buka CPM dari ikon menu bar."
 
 ### Pengaturan
-- Dialog (lihat Dialog) berjudul "Settings", dibuka dari menu `…`, `⌘,`, atau ikon menu bar.
-- Baris "Buka panel": tombol perekam berisi shortcut saat ini dengan simbol macOS dalam urutan menu (`⌃⌥⇧⌘`, mis. `⇧⌘V`).
-  Klik untuk merekam: latar `control-active` + cincin aksen, teks "Tekan kombinasi baru…"; `Esc` membatalkan.
-  Wajib memakai ⌘, ⌃, atau ⌥. Hasil atau galat tampil satu baris di bawahnya.
-- Baris "Back up": label "Segera hadir" (latar `control-hover`, `text-meta`). Tidak ada tombol sampai fiturnya ada.
-- Tombol "Selesai" (tombol utama) menutup dialog.
+- Dialog (lihat Dialog) berjudul "Settings", lebar 440 px, dibuka dari menu `…`, `⌘,`, atau ikon menu bar.
+  Lebih lebar dari dialog lain agar label, keterangan, dan kontrol muat sebaris dalam panel setinggi 300 px.
+- Baris dikumpulkan dalam satu grup: garis `card-border`, radius 8, garis pemisah antarbaris, padding baris 12 × 8.
+  Kiri: label (`text-label`) di atas keterangan (`text-meta`, `text-secondary`). Kanan: kontrolnya.
+- Hasil atau galat suatu baris **menggantikan keterangan baris itu** (galat `danger-text`), jadi pesan selalu di samping kontrolnya. Keterangan dan pesan cukup pendek untuk satu baris agar dialog tidak bergeser.
+- Baris "Start at login": sakelar 36 × 20 px. Jalur nyala `text-primary`, mati `text-secondary`; kenop 16 px `card-bg` di kanan saat nyala,
+  di kiri saat mati. Netral, karena aksen khusus fokus dan tab aktif; posisi kenop membuat warna bukan satu-satunya penanda.
+  Jalur dan kenop memakai pasangan warna yang sama: nyala 16.83 / 12.80, mati 5.07 / 5.42 (light / dark, ≥ 3:1).
+  Bentuk kapsul mengikuti sakelar macOS dan hanya dipakai di sini (pengecualian dari §4).
+- Baris "Open panel": tombol perekam berisi shortcut saat ini dengan simbol macOS dalam urutan menu (`⌃⌥⇧⌘`, mis. `⇧⌘V`).
+  Klik untuk merekam: latar `control-active` + cincin aksen, teks "Press keys…"; `Esc` membatalkan.
+  Wajib memakai ⌘, ⌃, atau ⌥.
+- Baris versi: label "CPM 0.2.0" (versi berjalan), tombol "Check for Updates" yang membuka dialog Pembaruan.
+- Fitur yang belum ada (mis. back up) tidak ditampilkan. Fokus awal ada di kontrol pertama.
+- Tombol "Done" (tombol utama) menutup dialog.
+
+### Pembaruan
+- Dialog dibuka dari Pengaturan atau ikon menu bar, dan langsung memeriksa. Satu dialog, satu judul per langkah:
+  memeriksa, sudah terbaru, tersedia (440 px, catatan rilis, "Later" dan "Install and Restart"), mengunduh, gagal ("Try Again").
+- Bilah kemajuan: tinggi 6 px, jalur `control-active`, isi `text-primary` (netral, bukan aksen), persen di kanan. Tanpa animasi berulang.
+  Menutup dialog tidak menghentikan unduhan; membuka panel lagi menampilkannya kembali.
+- Catatan rilis: kotak bergaris `card-border`, radius 8, tinggi maksimal 124 px, digulir di dalam dan bisa difokus dengan Tab.
+  Tepi bawahnya memudar 24 px sebagai tanda masih ada isi di bawah.
+- "What's new in CPM x.y.z": tampil sekali setelah versi berubah, berisi semua versi sejak yang terakhir dilihat.
+  Dianggap sudah dilihat saat ditutup, bukan saat panel kehilangan fokus. Tidak tampil pada pemasangan pertama.
 
 ### Seret ke koleksi
 - Kartu bisa diseret ke tab koleksi atau ke tombol `+`. Dari riwayat, kartu disalin ke koleksi (riwayat tetap); dari koleksi lain, kartu dipindah.
