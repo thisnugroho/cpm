@@ -23,7 +23,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/cpm-clipboard-history-dark.png">
-  <img src="assets/screenshots/cpm-clipboard-history-light.png" alt="CPM clipboard history on macOS: a panel at the bottom of the screen with cards for copied text, links, and images" width="1440" height="560">
+  <img src="assets/screenshots/cpm-clipboard-history-light.png" alt="CPM clipboard history on macOS: a panel at the bottom of the screen with cards for copied text, links, and images">
 </picture>
 
 ## What CPM does
@@ -41,13 +41,13 @@ CPM stores your history on your Mac. It has no account, sync, or analytics.
 
 Open the panel and start typing. CPM searches the open tab, matching the copied text and any title you gave an item.
 
-<img src="assets/screenshots/cpm-search-clipboard.png" alt="Searching the macOS clipboard history in CPM for the word tauri, with three matching cards" width="1440" height="360">
+<img src="assets/screenshots/cpm-search-clipboard.png" alt="Searching the macOS clipboard history in CPM for the word tauri, with three matching cards">
 
 ### Keep snippets and links in collections
 
 Press <kbd>⌘</kbd><kbd>S</kbd> on a card, or drag it onto a collection tab. Each collection has its own name and color.
 
-<img src="assets/screenshots/cpm-save-to-collection.png" alt="Saving a copied link to a collection in CPM from the card menu" width="1440" height="360">
+<img src="assets/screenshots/cpm-save-to-collection.png" alt="Saving a copied link to a collection in CPM from the card menu">
 
 ## Install CPM
 
@@ -65,7 +65,7 @@ The first time you paste from CPM, macOS asks for the Accessibility permission. 
 
 Choose **Check for Updates…** from the menu bar icon or in Settings. CPM downloads the new version, restarts, and shows what changed. Until the app has a Developer ID, macOS may ask for the Accessibility permission again after an update.
 
-<img src="assets/screenshots/cpm-settings.png" alt="CPM settings in dark mode: start at login, the shortcut that opens the panel, and Check for Updates" width="1440" height="360">
+<img src="assets/screenshots/cpm-settings.png" alt="CPM settings in dark mode: start at login, the shortcut that opens the panel, and Check for Updates">
 
 ### Uninstall
 
