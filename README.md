@@ -156,6 +156,14 @@ CPM is built with [Tauri 2](https://v2.tauri.app), Rust, React, and TypeScript.
 
 Two rules protect people's data: never write clipboard contents to a log, and don't add network requests without discussing them in an issue first.
 
+By contributing, you agree that your work is released under the project's [GPL 3.0 license](LICENSE).
+
 ## Release notes
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
+## License
+
+Copyright © 2026 Dede Nugroho
+
+CPM is free software under the [GNU General Public License, version 3](LICENSE). You can use, study, change, and share it. If you distribute CPM or a modified version, you must make its source code available under the same license. CPM comes with no warranty.
